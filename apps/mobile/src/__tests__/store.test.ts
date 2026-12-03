@@ -1,6 +1,7 @@
 import { SEED_STATE, Statement, Transaction } from '@coast/core';
 import { annualLeakTotal } from '@coast/engine';
 import { coastStore } from '../store/store';
+import { collapse } from '../store/mutations';
 
 beforeEach(() => coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE))));
 
@@ -60,5 +61,104 @@ describe('coastStore', () => {
     expect(d.onboardingComplete).toBe(true);
     expect(d.income.paydayDom).toBe(28);
     expect(d.plan.discretionary).toBe(150000);
+  });
+});
+
+const pay = { id: 'pmt_new', name: 'Gym', amount: 3000, cadence: 'monthly' as const, billingDay: 3, categoryId: 'rent' };
+
+describe('per-row writes', () => {
+  it('editTransaction replaces the row in place and enqueues one upsert', () => {
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().editTransaction({ ...txn, categoryId: 'groceries' });
+    const s = coastStore.getState();
+    expect(s.data.transactions.filter((t) => t.id === txn.id)).toHaveLength(1);
+    expect(s.data.transactions.find((t) => t.id === txn.id)!.categoryId).toBe('groceries');
+    expect(collapse(s.queue)).toEqual([
+      expect.objectContaining({ entity: 'transaction', id: txn.id, op: 'upsert' }),
+    ]);
+  });
+
+  it('editTransaction stamps editedAt so a later sync cannot silently revert it', () => {
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().editTransaction({ ...txn, categoryId: 'groceries' });
+    expect(coastStore.getState().data.transactions.find((t) => t.id === txn.id)!.editedAt).toBeDefined();
+  });
+
+  it('editTransaction on an unknown id changes nothing and enqueues nothing', () => {
+    coastStore.getState().editTransaction({ ...txn, id: 'nope' });
+    expect(coastStore.getState().data.transactions).toHaveLength(0);
+    expect(coastStore.getState().queue).toHaveLength(0);
+  });
+
+  it('deleteTransaction removes the row and enqueues a delete', () => {
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().deleteTransaction(txn.id);
+    const s = coastStore.getState();
+    expect(s.data.transactions).toHaveLength(0);
+    expect(s.queue[s.queue.length - 1]).toMatchObject({ op: 'delete', id: txn.id, entity: 'transaction' });
+  });
+
+  it('deleting an unknown id changes nothing and enqueues nothing', () => {
+    coastStore.getState().deleteTransaction('nope');
+    expect(coastStore.getState().queue).toHaveLength(0);
+  });
+
+  it('addTransactions enqueues one mutation per row', () => {
+    const a = { ...txn, id: 'imp_a' };
+    const b = { ...txn, id: 'imp_b' };
+    coastStore.getState().addTransactions([a, b]);
+    expect(coastStore.getState().queue).toHaveLength(2);
+  });
+
+  it('seq stays monotonic across mixed entities', () => {
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().addPayment(pay);
+    coastStore.getState().deleteTransaction(txn.id);
+    expect(coastStore.getState().queue.map((m) => m.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('editPayment and deletePayment reach the queue as payment writes', () => {
+    coastStore.getState().addPayment(pay);
+    coastStore.getState().editPayment({ ...pay, amount: 3500 });
+    coastStore.getState().deletePayment(pay.id);
+    expect(coastStore.getState().data.payments.find((p) => p.id === pay.id)).toBeUndefined();
+    expect(collapse(coastStore.getState().queue)).toEqual([
+      expect.objectContaining({ entity: 'payment', id: pay.id, op: 'delete' }),
+    ]);
+  });
+
+  it('funds can be added, edited and deleted', () => {
+    const f = { id: 'fund_car', name: 'Car', goal: 500000, saved: 0 };
+    coastStore.getState().addFund(f);
+    coastStore.getState().editFund({ ...f, saved: 25000 });
+    expect(coastStore.getState().data.funds[0].saved).toBe(25000);
+    coastStore.getState().deleteFund(f.id);
+    expect(coastStore.getState().data.funds).toHaveLength(0);
+  });
+
+  it('setPlan replaces the plan and enqueues a profile write', () => {
+    const plan = { bills: 1, savings: 2, debt: 3, discretionary: 6, essentials: 1, lifestyle: 2, joy: 3 };
+    coastStore.getState().setPlan(plan);
+    expect(coastStore.getState().data.plan).toEqual(plan);
+    const q = coastStore.getState().queue;
+    expect(q[q.length - 1]).toMatchObject({ entity: 'profile', op: 'upsert' });
+  });
+
+  it('stampStatement and closeLeakById enqueue their own entities', () => {
+    coastStore.getState().stampStatement('stmt_w31');
+    coastStore.getState().closeLeakById('leak_fees');
+    expect(coastStore.getState().queue.map((m) => m.entity)).toEqual(['statement', 'leak']);
+  });
+
+  it('hydrate clears the queue, because hydration is not a user edit', () => {
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE)));
+    expect(coastStore.getState().queue).toEqual([]);
+  });
+
+  it('reset clears the queue, because the user discarded the data it describes', () => {
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().reset();
+    expect(coastStore.getState().queue).toEqual([]);
   });
 });

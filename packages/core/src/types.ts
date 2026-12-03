@@ -22,6 +22,12 @@ export interface Transaction {
   note?: string;
   merchant?: string;
   source: EntrySource;
+  /**
+   * Set when the user has changed this row by hand. A sync that upserts feed
+   * rows must not overwrite a transaction carrying this, or it silently
+   * reverts the user's own recategorisation.
+   */
+  editedAt?: string;
 }
 
 export interface Payment {

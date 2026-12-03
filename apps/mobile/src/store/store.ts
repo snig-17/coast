@@ -1,49 +1,196 @@
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import { CoastState, SEED_STATE, Transaction, Income, BudgetPlan, Payment } from '@coast/core';
+import {
+  CoastState,
+  SEED_STATE,
+  Transaction,
+  Income,
+  BudgetPlan,
+  Payment,
+  Fund,
+} from '@coast/core';
 import { closeLeak } from '@coast/engine';
+import { Mutation, enqueue } from './mutations';
 
+/**
+ * The read shape stays `data: CoastState`, so every screen and the whole
+ * engine are untouched. What is new is that each mutating action also records
+ * one write in `queue` — the backend needs to know which rows changed, and a
+ * whole-blob diff would re-infer intent the caller already had.
+ *
+ * `data` and `queue` always move together in a single `set`, so a subscriber
+ * never persists one without the other.
+ */
 export interface CoastStore {
   data: CoastState;
+  queue: Mutation[];
+
   hydrate(next: CoastState): void;
+  reset(): void;
+
   addTransaction(t: Transaction): void;
   addTransactions(ts: Transaction[]): void;
+  editTransaction(t: Transaction): void;
+  deleteTransaction(id: string): void;
+
   addPayment(p: Payment): void;
+  editPayment(p: Payment): void;
+  deletePayment(id: string): void;
+
+  addFund(f: Fund): void;
+  editFund(f: Fund): void;
+  deleteFund(id: string): void;
+
   setProfileName(name: string): void;
+  setPlan(plan: BudgetPlan): void;
   completeOnboarding(income: Income, plan: BudgetPlan): void;
+
   stampStatement(id: string): void;
   closeLeakById(id: string): void;
-  reset(): void;
 }
 
 const freshSeed = (): CoastState => JSON.parse(JSON.stringify(SEED_STATE));
 
-export const coastStore = createStore<CoastStore>()((set, get) => ({
-  data: freshSeed(),
-  hydrate: (next) => set({ data: next }),
-  addTransaction: (t) =>
-    set({ data: { ...get().data, transactions: [t, ...get().data.transactions] } }),
-  addTransactions: (ts) =>
-    set({ data: { ...get().data, transactions: [...ts, ...get().data.transactions] } }),
-  addPayment: (p) =>
-    set({ data: { ...get().data, payments: [p, ...get().data.payments] } }),
-  setProfileName: (name) =>
-    set({ data: { ...get().data, profileName: name } }),
-  completeOnboarding: (income, plan) =>
-    set({ data: { ...get().data, income, plan, onboardingComplete: true } }),
-  stampStatement: (id) =>
-    set({
-      data: {
-        ...get().data,
-        statements: get().data.statements.map((s) =>
-          s.id === id ? { ...s, status: 'stamped' } : s,
-        ),
-      },
-    }),
-  closeLeakById: (id) =>
-    set({ data: { ...get().data, leaks: closeLeak(get().data.leaks, id) } }),
-  reset: () => set({ data: freshSeed() }),
-}));
+/** One profile row per account, so its writes all carry the same id. */
+const PROFILE_ID = 'me';
+
+type Write = Omit<Mutation, 'seq'>;
+const upsert = (entity: Mutation['entity'], id: string, payload?: unknown): Write => ({
+  entity,
+  op: 'upsert',
+  id,
+  payload,
+});
+const remove = (entity: Mutation['entity'], id: string): Write => ({ entity, op: 'delete', id });
+
+export const coastStore = createStore<CoastStore>()((set, get) => {
+  /** Apply new data and record its writes in one update. */
+  const commit = (data: CoastState, writes: Write[]): void => {
+    let queue = get().queue;
+    for (const w of writes) queue = enqueue(queue, w);
+    set({ data, queue });
+  };
+
+  const profileWrite = (data: CoastState): Write =>
+    upsert('profile', PROFILE_ID, {
+      profileName: data.profileName,
+      income: data.income,
+      plan: data.plan,
+      onboardingComplete: data.onboardingComplete,
+    });
+
+  return {
+    data: freshSeed(),
+    queue: [],
+
+    // Hydration is not a user edit, and a reset discards the data the queue
+    // describes — neither leaves writes behind.
+    hydrate: (next) => set({ data: next, queue: [] }),
+    reset: () => set({ data: freshSeed(), queue: [] }),
+
+    addTransaction: (t) => {
+      const data = { ...get().data, transactions: [t, ...get().data.transactions] };
+      commit(data, [upsert('transaction', t.id, t)]);
+    },
+
+    addTransactions: (ts) => {
+      if (ts.length === 0) return;
+      const data = { ...get().data, transactions: [...ts, ...get().data.transactions] };
+      commit(data, ts.map((t) => upsert('transaction', t.id, t)));
+    },
+
+    editTransaction: (t) => {
+      const { data } = get();
+      if (!data.transactions.some((x) => x.id === t.id)) return;
+      const edited: Transaction = { ...t, editedAt: new Date().toISOString() };
+      const next = {
+        ...data,
+        transactions: data.transactions.map((x) => (x.id === t.id ? edited : x)),
+      };
+      commit(next, [upsert('transaction', t.id, edited)]);
+    },
+
+    deleteTransaction: (id) => {
+      const { data } = get();
+      if (!data.transactions.some((x) => x.id === id)) return;
+      commit({ ...data, transactions: data.transactions.filter((x) => x.id !== id) }, [
+        remove('transaction', id),
+      ]);
+    },
+
+    addPayment: (p) => {
+      const data = { ...get().data, payments: [p, ...get().data.payments] };
+      commit(data, [upsert('payment', p.id, p)]);
+    },
+
+    editPayment: (p) => {
+      const { data } = get();
+      if (!data.payments.some((x) => x.id === p.id)) return;
+      commit({ ...data, payments: data.payments.map((x) => (x.id === p.id ? p : x)) }, [
+        upsert('payment', p.id, p),
+      ]);
+    },
+
+    deletePayment: (id) => {
+      const { data } = get();
+      if (!data.payments.some((x) => x.id === id)) return;
+      commit({ ...data, payments: data.payments.filter((x) => x.id !== id) }, [
+        remove('payment', id),
+      ]);
+    },
+
+    addFund: (f) => {
+      const data = { ...get().data, funds: [f, ...get().data.funds] };
+      commit(data, [upsert('fund', f.id, f)]);
+    },
+
+    editFund: (f) => {
+      const { data } = get();
+      if (!data.funds.some((x) => x.id === f.id)) return;
+      commit({ ...data, funds: data.funds.map((x) => (x.id === f.id ? f : x)) }, [
+        upsert('fund', f.id, f),
+      ]);
+    },
+
+    deleteFund: (id) => {
+      const { data } = get();
+      if (!data.funds.some((x) => x.id === id)) return;
+      commit({ ...data, funds: data.funds.filter((x) => x.id !== id) }, [remove('fund', id)]);
+    },
+
+    setProfileName: (name) => {
+      const data = { ...get().data, profileName: name };
+      commit(data, [profileWrite(data)]);
+    },
+
+    setPlan: (plan) => {
+      const data = { ...get().data, plan };
+      commit(data, [profileWrite(data)]);
+    },
+
+    completeOnboarding: (income, plan) => {
+      const data = { ...get().data, income, plan, onboardingComplete: true };
+      commit(data, [profileWrite(data)]);
+    },
+
+    stampStatement: (id) => {
+      const { data } = get();
+      const target = data.statements.find((s) => s.id === id);
+      if (!target || target.status === 'stamped') return;
+      const stamped = { ...target, status: 'stamped' as const };
+      commit({ ...data, statements: data.statements.map((s) => (s.id === id ? stamped : s)) }, [
+        upsert('statement', id, stamped),
+      ]);
+    },
+
+    closeLeakById: (id) => {
+      const { data } = get();
+      if (!data.leaks.some((l) => l.id === id)) return;
+      const leaks = closeLeak(data.leaks, id);
+      commit({ ...data, leaks }, [upsert('leak', id, leaks.find((l) => l.id === id))]);
+    },
+  };
+});
 
 export function useCoastStore<T>(selector: (s: CoastStore) => T): T {
   return useStore(coastStore, selector);
