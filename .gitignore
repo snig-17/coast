@@ -39,3 +39,6 @@ eas.json.local
 
 # graphify knowledge-graph output (regenerate with /graphify)
 graphify-out/
+
+# spike secrets
+spike/bank-sync/.env

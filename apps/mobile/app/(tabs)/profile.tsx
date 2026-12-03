@@ -68,6 +68,14 @@ export default function Profile() {
           <AppText variant="title" style={{ color: theme.accent }}>›</AppText>
         </Pressable>
 
+        {/* SPIKE: open banking feed. Hidden unless the flag is on. */}
+        {process.env.EXPO_PUBLIC_BANK_SYNC === '1' ? (
+          <Pressable onPress={() => router.push('/bank-sync')} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: theme.space.lg, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: theme.space.lg }}>
+            <AppText variant="title" style={{ fontSize: 20, lineHeight: 24 }}>Bank sync (experiment)</AppText>
+            <AppText variant="title" style={{ color: theme.accent }}>›</AppText>
+          </Pressable>
+        ) : null}
+
         <Pressable onPress={() => router.push('/onboarding')} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: theme.space.lg, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: theme.space.lg }}>
           <AppText variant="title" style={{ fontSize: 20, lineHeight: 24 }}>Redo onboarding</AppText>
           <AppText variant="title" style={{ color: theme.accent }}>›</AppText>
