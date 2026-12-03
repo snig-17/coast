@@ -3,7 +3,12 @@ import { annualLeakTotal } from '@coast/engine';
 import { coastStore } from '../store/store';
 import { collapse } from '../store/mutations';
 
-beforeEach(() => coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE))));
+// Every test starts as a fresh install: seed state, no account. Blocks that
+// assert on the mutation queue opt into a session themselves.
+beforeEach(() => {
+  coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE)));
+  coastStore.getState().signedOut();
+});
 
 const txn: Transaction = { id: 't_new', amount: 500, categoryId: 'eating_out', date: '2026-08-09', source: 'manual' };
 
@@ -67,6 +72,9 @@ describe('coastStore', () => {
 const pay = { id: 'pmt_new', name: 'Gym', amount: 3000, cadence: 'monthly' as const, billingDay: 3, categoryId: 'rent' };
 
 describe('per-row writes', () => {
+  // The queue only accumulates against an account (see session.test.ts).
+  beforeEach(() => coastStore.getState().signedIn('acct_test'));
+
   it('editTransaction replaces the row in place and enqueues one upsert', () => {
     coastStore.getState().addTransaction(txn);
     coastStore.getState().editTransaction({ ...txn, categoryId: 'groceries' });

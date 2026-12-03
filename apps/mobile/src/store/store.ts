@@ -11,6 +11,7 @@ import {
 } from '@coast/core';
 import { closeLeak } from '@coast/engine';
 import { Mutation, enqueue } from './mutations';
+import { Session, ANONYMOUS, shouldQueue } from './session';
 
 /**
  * The read shape stays `data: CoastState`, so every screen and the whole
@@ -24,6 +25,10 @@ import { Mutation, enqueue } from './mutations';
 export interface CoastStore {
   data: CoastState;
   queue: Mutation[];
+  session: Session;
+
+  signedIn(accountId: string): void;
+  signedOut(): void;
 
   /** Replace state, and restore pending writes when resuming after a restart. */
   hydrate(next: CoastState, queue?: Mutation[]): void;
@@ -65,8 +70,17 @@ const upsert = (entity: Mutation['entity'], id: string, payload?: unknown): Writ
 const remove = (entity: Mutation['entity'], id: string): Write => ({ entity, op: 'delete', id });
 
 export const coastStore = createStore<CoastStore>()((set, get) => {
-  /** Apply new data and record its writes in one update. */
+  /**
+   * Apply new data and record its writes in one update.
+   *
+   * With no account the writes are dropped: the local change is the whole
+   * story until there is somewhere to send it.
+   */
   const commit = (data: CoastState, writes: Write[]): void => {
+    if (!shouldQueue(get().session)) {
+      set({ data });
+      return;
+    }
     let queue = get().queue;
     for (const w of writes) queue = enqueue(queue, w);
     set({ data, queue });
@@ -83,6 +97,12 @@ export const coastStore = createStore<CoastStore>()((set, get) => {
   return {
     data: freshSeed(),
     queue: [],
+    session: ANONYMOUS,
+
+    signedIn: (accountId) => set({ session: { accountId } }),
+    // The queue is that account's outbound work, so it goes with the account.
+    // Local data stays: it is the user's, not the session's.
+    signedOut: () => set({ session: ANONYMOUS, queue: [] }),
 
     // Hydration is not a user edit, and a reset discards the data the queue
     // describes — neither leaves writes behind.
