@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { fontMap } from '../src/design/fonts';
 import { coastStore } from '../src/store/store';
-import { loadState, saveState, loadQueue, saveQueue } from '../src/store/persistence';
+import { loadState, loadQueue, persist } from '../src/store/persistence';
 import { collapse } from '../src/store/mutations';
 import { asyncStorageKV } from '../src/store/asyncStorage';
 
@@ -19,7 +19,7 @@ export default function RootLayout() {
     // Both before the splash lifts, so the first frame is the real figures and
     // Home never renders a loading state for the spend room.
     Promise.all([loadState(asyncStorageKV), loadQueue(asyncStorageKV)])
-      .then(([state, queue]) => coastStore.getState().hydrate(state, queue))
+      .then(([state, stored]) => coastStore.getState().hydrate(state, stored))
       .finally(() => setHydrated(true));
   }, []);
 
@@ -30,10 +30,11 @@ export default function RootLayout() {
   useEffect(() => {
     if (!hydrated) return;
     const unsub = coastStore.subscribe((state) => {
-      void saveState(asyncStorageKV, state.data);
       // Collapsed on the way to disk: a row edited twenty times offline is one
-      // pending write, so the queue stays proportional to rows touched.
-      void saveQueue(asyncStorageKV, collapse(state.queue));
+      // pending write, so the queue stays proportional to rows touched. persist
+      // writes the queue first, so a crash can only replay a write, never lose
+      // one.
+      void persist(asyncStorageKV, state.data, state.queueOwner, collapse(state.queue));
     });
     return unsub;
   }, [hydrated]);

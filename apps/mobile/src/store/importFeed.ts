@@ -1,16 +1,15 @@
 /**
- * SPIKE — bridge an open banking feed into the existing import review flow.
+ * Bridge an open banking feed into the existing import review flow.
  *
  * The CSV importer already has everything a feed needs: a row list you can
  * include/exclude, per-row category override, duplicate flagging and a
  * summary. So a feed page becomes an `ImportSession` and reuses all of it,
  * rather than growing a second review screen.
  *
- * The one thing it does NOT reuse is `dedupKey`, which compares merchant
- * strings exactly. That is enough for re-importing the same CSV twice, but
- * a feed calls the same shop "Tesco" where Amex calls it
- * "TESCO STORES 3297 LONDON", so an exact compare would double-count every
- * purchase you had already imported. `dedupeAgainst` matches on likeness.
+ * Duplicate detection is the one shared rule in `@coast/core/dedupe`, which
+ * both this and the CSV path call. A feed calls the same shop "Tesco" where
+ * Amex calls it "TESCO STORES 3297 LONDON", so comparing merchant strings
+ * exactly would double-count every purchase already imported.
  */
 import {
   FeedTransactionInput,

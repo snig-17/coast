@@ -84,3 +84,47 @@ describe('hasOwnData', () => {
     expect(hasOwnData({ ...SEED_STATE, transactions: [txn] })).toBe(false);
   });
 });
+
+describe('a queue restored from disk', () => {
+  const seed = () => JSON.parse(JSON.stringify(SEED_STATE));
+  const pending = [{ seq: 1, entity: 'transaction' as const, op: 'upsert' as const, id: 't1' }];
+
+  it('drops writes belonging to another account when a different one signs in', () => {
+    coastStore.getState().hydrate(seed(), { accountId: 'acct_a', mutations: pending });
+    expect(coastStore.getState().queue).toHaveLength(1);
+    coastStore.getState().signedIn('acct_b');
+    expect(coastStore.getState().queue).toEqual([]);
+  });
+
+  it('keeps writes when the account they belong to signs back in', () => {
+    coastStore.getState().hydrate(seed(), { accountId: 'acct_a', mutations: pending });
+    coastStore.getState().signedIn('acct_a');
+    expect(coastStore.getState().queue).toEqual(pending);
+  });
+
+  it('tracks the owner so it can be persisted with the writes', () => {
+    coastStore.getState().signedIn('acct_a');
+    coastStore.getState().addTransaction(txn);
+    expect(coastStore.getState().queueOwner).toBe('acct_a');
+  });
+
+  it('leaves no owner behind after signing out', () => {
+    coastStore.getState().signedIn('acct_a');
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().signedOut();
+    expect(coastStore.getState().queueOwner).toBeNull();
+  });
+});
+
+describe('reset', () => {
+  it('signs the user out, so the wipe is not undone by the next reconcile', () => {
+    coastStore.getState().signedIn('acct_a');
+    coastStore.getState().addTransaction(txn);
+    coastStore.getState().reset();
+    // Settings tells the user this "can't be undone". With a session still
+    // attached, the next sync would pull their history straight back.
+    expect(coastStore.getState().session).toEqual(ANONYMOUS);
+    expect(coastStore.getState().queue).toEqual([]);
+    expect(coastStore.getState().queueOwner).toBeNull();
+  });
+});

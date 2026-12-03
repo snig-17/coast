@@ -96,7 +96,9 @@ export default function BankSync() {
 
   const commit = () => {
     if (!session) return;
-    const txns = commitRows(session.rows, feedRowId);
+    // 'feed' so a later sync can tell which rows it owns, and leave alone the
+    // ones the user typed or imported themselves.
+    const txns = commitRows(session.rows, feedRowId, 'feed');
     if (txns.length === 0) return;
     addTransactions(txns);
     router.back();

@@ -12,6 +12,7 @@ import {
 import { closeLeak } from '@coast/engine';
 import { Mutation, enqueue } from './mutations';
 import { Session, ANONYMOUS, shouldQueue } from './session';
+import { StoredQueue } from './persistence';
 
 /**
  * The read shape stays `data: CoastState`, so every screen and the whole
@@ -25,13 +26,19 @@ import { Session, ANONYMOUS, shouldQueue } from './session';
 export interface CoastStore {
   data: CoastState;
   queue: Mutation[];
+  /**
+   * Which account the queued writes belong to. Persisted with them, because a
+   * queue outlives a launch and must not drain into the next account to sign
+   * in on this device.
+   */
+  queueOwner: string | null;
   session: Session;
 
   signedIn(accountId: string): void;
   signedOut(): void;
 
   /** Replace state, and restore pending writes when resuming after a restart. */
-  hydrate(next: CoastState, queue?: Mutation[]): void;
+  hydrate(next: CoastState, stored?: StoredQueue): void;
   reset(): void;
 
   addTransaction(t: Transaction): void;
@@ -77,15 +84,18 @@ export const coastStore = createStore<CoastStore>()((set, get) => {
    * story until there is somewhere to send it.
    */
   const commit = (data: CoastState, writes: Write[]): void => {
-    if (!shouldQueue(get().session)) {
+    const { session } = get();
+    if (!shouldQueue(session)) {
       set({ data });
       return;
     }
     let queue = get().queue;
     for (const w of writes) queue = enqueue(queue, w);
-    set({ data, queue });
+    set({ data, queue, queueOwner: session.accountId });
   };
 
+  // memberSince is deliberately absent: no action changes it, so the first
+  // push-up to a new account carries it and nothing after that needs to.
   const profileWrite = (data: CoastState): Write =>
     upsert('profile', PROFILE_ID, {
       profileName: data.profileName,
@@ -97,17 +107,39 @@ export const coastStore = createStore<CoastStore>()((set, get) => {
   return {
     data: freshSeed(),
     queue: [],
+    queueOwner: null,
     session: ANONYMOUS,
 
-    signedIn: (accountId) => set({ session: { accountId } }),
+    // A queue restored from disk belongs to whoever made it. Anyone else
+    // signing in on this device starts clean, rather than inheriting and
+    // draining another account's writes.
+    signedIn: (accountId) => {
+      const { queueOwner } = get();
+      const inherited = queueOwner !== null && queueOwner !== accountId;
+      set({
+        session: { accountId },
+        queue: inherited ? [] : get().queue,
+        queueOwner: accountId,
+      });
+    },
     // The queue is that account's outbound work, so it goes with the account.
     // Local data stays: it is the user's, not the session's.
-    signedOut: () => set({ session: ANONYMOUS, queue: [] }),
+    signedOut: () => set({ session: ANONYMOUS, queue: [], queueOwner: null }),
 
     // Hydration is not a user edit, and a reset discards the data the queue
     // describes — neither leaves writes behind.
-    hydrate: (next, queue = []) => set({ data: next, queue }),
-    reset: () => set({ data: freshSeed(), queue: [] }),
+    hydrate: (next, stored) =>
+      set({
+        data: next,
+        queue: stored?.mutations ?? [],
+        queueOwner: stored?.accountId ?? null,
+      }),
+
+    // Settings tells the user a reset "can't be undone", so it ends the session
+    // too. Left signed in, the next reconcile would pull their history back and
+    // make that sentence a lie.
+    reset: () =>
+      set({ data: freshSeed(), queue: [], queueOwner: null, session: ANONYMOUS }),
 
     addTransaction: (t) => {
       const data = { ...get().data, transactions: [t, ...get().data.transactions] };

@@ -1,4 +1,12 @@
-import { parseCsv, ParsedTransaction, BankFormat, Transaction, Pence, findDuplicate } from '@coast/core';
+import {
+  parseCsv,
+  ParsedTransaction,
+  BankFormat,
+  Transaction,
+  Pence,
+  EntrySource,
+  findDuplicate,
+} from '@coast/core';
 
 export interface ImportRow extends ParsedTransaction {
   key: string;        // stable per-row id within this session
@@ -57,9 +65,18 @@ export function summarize(rows: ImportRow[]): ImportSummary {
   return { total: rows.length, included, duplicates, includedAmount };
 }
 
+/**
+ * Turn reviewed rows into transactions.
+ *
+ * `source` has to be passed, because this is the commit path for both a CSV
+ * the user chose to import and a bank feed that arrived on its own, and a
+ * later sync needs to know which rows it owns. It defaults to 'import' so the
+ * CSV screen reads unchanged.
+ */
 export function commitRows(
   rows: ImportRow[],
   makeId: (r: ImportRow, i: number) => string,
+  source: EntrySource = 'import',
 ): Transaction[] {
   return rows
     .filter((r) => r.include)
@@ -69,6 +86,6 @@ export function commitRows(
       categoryId: r.categoryId,
       date: r.date,
       merchant: r.merchant,
-      source: 'import' as const,
+      source,
     }));
 }

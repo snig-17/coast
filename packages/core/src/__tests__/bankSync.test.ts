@@ -175,7 +175,7 @@ describe('toTransaction', () => {
   it('produces a store-ready transaction tagged as a feed row', () => {
     const { rows } = mapFeed([feed({ enrichment: { merchant_name: 'Tesco' } })]);
     expect(toTransaction(rows[0])).toEqual({
-      id: 'tl:tx-1',
+      id: 'feed:tx-1',
       amount: 1250,
       categoryId: 'groceries',
       date: '2026-11-20',

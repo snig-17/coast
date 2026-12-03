@@ -160,7 +160,10 @@ describe('per-row writes', () => {
 
   it('hydrate restores pending writes when given them, for a restart', () => {
     const pending = [{ seq: 7, entity: 'transaction' as const, op: 'upsert' as const, id: 't1' }];
-    coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE)), pending);
+    coastStore
+      .getState()
+      .hydrate(JSON.parse(JSON.stringify(SEED_STATE)), { accountId: 'acct_test', mutations: pending });
+    coastStore.getState().signedIn('acct_test');
     expect(coastStore.getState().queue).toEqual(pending);
     coastStore.getState().addTransaction(txn);
     const q = coastStore.getState().queue;

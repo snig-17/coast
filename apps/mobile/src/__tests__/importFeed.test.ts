@@ -54,10 +54,20 @@ describe('buildFeedSession', () => {
     expect(commitRows(s.rows, feedRowId)).toEqual([]);
   });
 
+  it('commits rows as source feed, so a later sync can tell which rows it owns', () => {
+    const s = buildFeedSession([feed()], []);
+    expect(commitRows(s.rows, feedRowId, 'feed')[0].source).toBe('feed');
+  });
+
+  it('still commits CSV rows as source import when no source is given', () => {
+    const s = buildFeedSession([feed()], []);
+    expect(commitRows(s.rows, feedRowId)[0].source).toBe('import');
+  });
+
   it('commits fresh rows under the provider id, so a re-sync is idempotent', () => {
     const first = buildFeedSession([feed()], []);
-    const committed = commitRows(first.rows, feedRowId);
-    expect(committed[0].id).toBe('tl:tx-1');
+    const committed = commitRows(first.rows, feedRowId, 'feed');
+    expect(committed[0].id).toBe('feed:tx-1');
 
     const second = buildFeedSession([feed()], committed);
     expect(second.rows[0].duplicate).toBe(true);

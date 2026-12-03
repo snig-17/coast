@@ -1,11 +1,15 @@
 /**
- * SPIKE — open banking feed mapping. Throwaway until proven.
+ * Open banking feed mapping.
  *
- * Pure logic only: turn TrueLayer Data V3 transactions into the same shape
+ * Pure logic only: turn a provider's transactions into the same shape
  * `parseCsv` already produces, then work out which of them Coast has seen
- * before. Nothing here calls the network — the spike's server does that
- * (see `spike/bank-sync/`), so this file stays unit-testable and has no
- * effect on the app until something imports it behind the feature flag.
+ * before. Nothing here calls the network — a server holds the client secret
+ * and does that — so this file stays unit-testable.
+ *
+ * The field names follow the shape the spike proved against (an id, an ISO
+ * timestamp, a signed minor-unit amount, a settled/pending status and
+ * optional enrichment). BankSync is the chosen provider; a mapping layer
+ * belongs at the call site if its field names differ.
  *
  * Why this is the interesting part: a feed and a CSV export of the same
  * month describe the same spending with different ids, different merchant
@@ -57,7 +61,7 @@ export interface MappedFeed {
 
 /** The id a feed row gets once it lands in Coast's store. */
 export function feedTransactionId(feedId: string): string {
-  return `tl:${feedId}`;
+  return `feed:${feedId}`;
 }
 
 function isoDate(timestamp: string): string | null {
@@ -97,12 +101,6 @@ export function mapFeed(items: FeedTransactionInput[]): MappedFeed {
 
   return { rows, skipped };
 }
-
-/**
- * Strip a merchant string down to what two records of the same purchase
- * share. Amex writes "TESCO STORES 3297 LONDON", the feed says "Tesco".
- */
-
 
 export type MatchedBy = 'feed_id' | 'likeness';
 

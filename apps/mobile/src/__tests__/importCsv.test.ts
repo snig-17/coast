@@ -22,7 +22,7 @@ const AMEX_RAW = [
 describe('buildImportSession', () => {
   it('flags a CSV row as duplicate when the store holds the same spend under an enriched name', () => {
     const existing: Transaction[] = [
-      { id: 'tl:x', date: '2026-08-09', amount: 1200, merchant: 'Tesco', categoryId: 'groceries', source: 'feed' },
+      { id: 'feed:x', date: '2026-08-09', amount: 1200, merchant: 'Tesco', categoryId: 'groceries', source: 'feed' },
     ];
     const s = buildImportSession(AMEX_RAW, existing);
     expect(s.rows[0].duplicate).toBe(true);

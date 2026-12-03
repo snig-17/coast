@@ -39,6 +39,23 @@ describe('isLikelySame', () => {
     expect(isLikelySame({ date: DATE, amount: 1251, merchant: 'Tesco' }, tesco)).toBe(false);
   });
 
+  it('accepts a known false positive: Uber and Uber Eats, one day, one amount', () => {
+    // The prefix rule is looser than the exact merchant equality it replaced,
+    // so a 15.00 ride and a 15.00 takeaway on the same day collide. Accepted
+    // deliberately: the bug it fixes (every CSV-imported purchase counted
+    // twice against the feed, halving the spend room with nothing on screen
+    // to say so) is far more common, and the review screen stands in front of
+    // this one. A token-boundary rule would not help — 'tesco' continues into
+    // 'tescostores3297' on a letter, so requiring a boundary would break the
+    // primary case to fix the rare one.
+    expect(
+      isLikelySame(
+        { date: DATE, amount: 1500, merchant: 'Uber' },
+        { date: DATE, amount: 1500, merchant: 'Uber Eats' },
+      ),
+    ).toBe(true);
+  });
+
   it('falls back to note when a side has no merchant', () => {
     expect(isLikelySame({ date: DATE, amount: 1250, note: 'Tesco' }, tesco)).toBe(true);
   });
