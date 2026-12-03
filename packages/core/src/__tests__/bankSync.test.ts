@@ -175,7 +175,12 @@ describe('dedupeAgainst', () => {
 });
 
 describe('toTransaction', () => {
-  it('produces a store-ready transaction tagged as imported', () => {
+  it('marks mapped feed rows as source feed, not import', () => {
+    const { rows } = mapFeed([feed()]);
+    expect(toTransaction(rows[0]).source).toBe('feed');
+  });
+
+  it('produces a store-ready transaction tagged as a feed row', () => {
     const { rows } = mapFeed([feed({ enrichment: { merchant_name: 'Tesco' } })]);
     expect(toTransaction(rows[0])).toEqual({
       id: 'tl:tx-1',
@@ -183,7 +188,7 @@ describe('toTransaction', () => {
       categoryId: 'groceries',
       date: '2026-11-20',
       merchant: 'Tesco',
-      source: 'import',
+      source: 'feed',
     });
   });
 });

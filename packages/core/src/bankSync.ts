@@ -186,6 +186,6 @@ export function toTransaction(row: FeedTransaction): Transaction {
     categoryId: row.categoryId,
     date: row.date,
     merchant: row.merchant,
-    source: 'import',
+    source: 'feed',
   };
 }

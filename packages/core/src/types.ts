@@ -3,7 +3,7 @@ import { Pence } from './money';
 export type Cadence = 'weekly' | 'monthly';
 export type CategoryGroup = 'bills' | 'savings' | 'debt' | 'discretionary';
 export type DiscretionarySubpool = 'essentials' | 'lifestyle' | 'joy';
-export type EntrySource = 'manual' | 'import';
+export type EntrySource = 'manual' | 'import' | 'feed';
 
 export interface Category {
   id: string;
