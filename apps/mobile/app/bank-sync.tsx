@@ -1,12 +1,14 @@
 /**
- * SPIKE — open banking sync, behind EXPO_PUBLIC_BANK_SYNC.
+ * Open banking sync, behind EXPO_PUBLIC_BANK_SYNC.
  *
- * Talks to the local token server in `spike/bank-sync/`, never to TrueLayer
- * directly: Data V3 needs a client_secret, which cannot live in a bundle.
+ * Talks to the local server in `server/`, never to the provider directly: Salt
+ * Edge authenticates with an App-id and Secret, which cannot live in a bundle.
  *
- * Deliberately unpolished. It exists to answer one question: does a real
- * feed land in Coast's store as sane transactions without double-counting
- * what the CSV importer already put there?
+ * NOT YET REWIRED. This screen still speaks the TrueLayer spike server's
+ * contract, which `server/saltedge.mjs` replaced. Task 7 of
+ * docs/superpowers/plans/2026-12-03-feature-0-connection-and-sync.md rebuilds
+ * it against the new routes and adds the account confirmation and connection
+ * health Feature 0 requires. It is off by default until then.
  */
 import { useState } from 'react';
 import { ScrollView, View, Pressable, TextInput, Linking, ActivityIndicator } from 'react-native';

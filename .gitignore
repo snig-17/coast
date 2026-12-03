@@ -42,3 +42,7 @@ graphify-out/
 
 # spike secrets
 spike/bank-sync/.env
+
+# Salt Edge server: credentials and local customer id
+server/.env
+server/.state.json
