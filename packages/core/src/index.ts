@@ -6,5 +6,6 @@ export * from './categorize';
 export * from './csv';
 export * from './dedupe';
 export * from './providers/types';
+export * from './providers/health';
 export * from './bankSync';
 export * from './persistence';
