@@ -16,6 +16,7 @@ import { Pence } from './money';
 import { categorize } from './categorize';
 import { ParsedTransaction } from './csv';
 import { Transaction } from './types';
+import { findDuplicate } from './dedupe';
 
 /** The subset of TrueLayer's Data V3 transaction we rely on. */
 export interface FeedTransactionInput {
@@ -101,22 +102,7 @@ export function mapFeed(items: FeedTransactionInput[]): MappedFeed {
  * Strip a merchant string down to what two records of the same purchase
  * share. Amex writes "TESCO STORES 3297 LONDON", the feed says "Tesco".
  */
-export function normaliseMerchant(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/\b(ltd|limited|plc|inc|llp|uk|gbr|london)\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
-}
 
-function looksLikeSameMerchant(a: string, b: string): boolean {
-  const x = normaliseMerchant(a);
-  const y = normaliseMerchant(b);
-  if (!x || !y) return false;
-  if (x === y) return true;
-  // One is the other plus store number / branch / city noise.
-  const [shorter, longer] = x.length <= y.length ? [x, y] : [y, x];
-  return shorter.length >= 4 && longer.startsWith(shorter);
-}
 
 export type MatchedBy = 'feed_id' | 'likeness';
 
@@ -159,15 +145,8 @@ export function dedupeAgainst(
       continue;
     }
 
-    const likeness = existing.find(
-      (t) =>
-        !claimed.has(t.id) &&
-        t.date === row.date &&
-        t.amount === row.amount &&
-        looksLikeSameMerchant(t.merchant ?? t.note ?? '', row.merchant),
-    );
+    const likeness = findDuplicate(row, existing, claimed);
     if (likeness) {
-      claimed.add(likeness.id);
       duplicates.push({ row, existingId: likeness.id, by: 'likeness' });
       continue;
     }

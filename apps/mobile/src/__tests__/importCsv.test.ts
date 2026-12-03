@@ -1,6 +1,5 @@
 import { Transaction } from '@coast/core';
 import {
-  dedupKey,
   buildImportSession,
   toggleInclude,
   setRowCategory,
@@ -15,19 +14,21 @@ const AMEX = [
   '11/08/2026,MONTHLY REFUND,-9.00', // credit -> dropped by core
 ].join('\n');
 
-describe('dedupKey', () => {
-  it('combines date + amount + lowercased merchant', () => {
-    expect(dedupKey({ date: '2026-08-09', amount: 1200, merchant: 'Tesco' })).toBe(
-      dedupKey({ date: '2026-08-09', amount: 1200, merchant: 'tesco' }),
-    );
-    expect(dedupKey({ date: '2026-08-09', amount: 1200, merchant: 'Tesco' })).not.toBe(
-      dedupKey({ date: '2026-08-09', amount: 1300, merchant: 'Tesco' }),
-    );
-    expect(dedupKey({ date: '2026-08-09', amount: 1200 })).toContain('2026-08-09');
-  });
-});
+const AMEX_RAW = [
+  'Date,Description,Amount',
+  '09/08/2026,TESCO STORES 3297 LONDON,12.00',
+].join('\n');
 
 describe('buildImportSession', () => {
+  it('flags a CSV row as duplicate when the store holds the same spend under an enriched name', () => {
+    const existing: Transaction[] = [
+      { id: 'tl:x', date: '2026-08-09', amount: 1200, merchant: 'Tesco', categoryId: 'groceries', source: 'feed' },
+    ];
+    const s = buildImportSession(AMEX_RAW, existing);
+    expect(s.rows[0].duplicate).toBe(true);
+    expect(s.rows[0].include).toBe(false);
+  });
+
   it('parses an Amex file to included, non-duplicate rows with unique keys', () => {
     const s = buildImportSession(AMEX, []);
     expect(s.format).toBe('amex');

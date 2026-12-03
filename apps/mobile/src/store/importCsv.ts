@@ -1,4 +1,4 @@
-import { parseCsv, ParsedTransaction, BankFormat, Transaction, Pence } from '@coast/core';
+import { parseCsv, ParsedTransaction, BankFormat, Transaction, Pence, findDuplicate } from '@coast/core';
 
 export interface ImportRow extends ParsedTransaction {
   key: string;        // stable per-row id within this session
@@ -18,16 +18,13 @@ export interface ImportSummary {
   includedAmount: Pence;
 }
 
-/** Identity of a spend for duplicate detection: date + amount + merchant (case-insensitive). */
-export function dedupKey(t: { date: string; amount: Pence; merchant?: string }): string {
-  return `${t.date}|${t.amount}|${(t.merchant ?? '').trim().toLowerCase()}`;
-}
-
 export function buildImportSession(text: string, existing: Transaction[]): ImportSession {
   const { format, rows } = parseCsv(text);
-  const existingKeys = new Set(existing.map((t) => dedupKey(t)));
+  // One claimed set across the whole file, so a single held transaction never
+  // absorbs two CSV rows (see findDuplicate in @coast/core).
+  const claimed = new Set<string>();
   const decorated: ImportRow[] = rows.map((r, i) => {
-    const duplicate = existingKeys.has(dedupKey(r));
+    const duplicate = findDuplicate(r, existing, claimed) !== undefined;
     return {
       ...r,
       key: `${i}|${r.date}|${r.amount}|${r.merchant}`,

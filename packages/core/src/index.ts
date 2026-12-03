@@ -4,5 +4,6 @@ export * from './categories';
 export * from './seed';
 export * from './categorize';
 export * from './csv';
+export * from './dedupe';
 export * from './bankSync';
 export * from './persistence';

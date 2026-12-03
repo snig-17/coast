@@ -3,7 +3,6 @@ import {
   dedupeAgainst,
   toTransaction,
   feedTransactionId,
-  normaliseMerchant,
   FeedTransactionInput,
 } from '../bankSync';
 import { Transaction } from '../types';
@@ -97,13 +96,6 @@ describe('mapFeed', () => {
     ]);
     expect(rows.map((r) => r.feedId)).toEqual(['a']);
     expect(skipped.map((s) => s.feedId)).toEqual(['b', 'c', 'd']);
-  });
-});
-
-describe('normaliseMerchant', () => {
-  it('strips branch, city and company noise', () => {
-    expect(normaliseMerchant('TESCO STORES 3297 LONDON')).toBe('tescostores3297');
-    expect(normaliseMerchant('Pret A Manger Ltd')).toBe('pretamanger');
   });
 });
 

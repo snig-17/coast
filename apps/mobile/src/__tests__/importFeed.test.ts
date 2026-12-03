@@ -1,5 +1,5 @@
 import { buildFeedSession, feedRowId } from '../store/importFeed';
-import { commitRows, summarize, dedupKey } from '../store/importCsv';
+import { commitRows, summarize } from '../store/importCsv';
 import { FeedTransactionInput, Transaction } from '@coast/core';
 
 const feed = (over: Partial<FeedTransactionInput> = {}): FeedTransactionInput => ({
@@ -31,7 +31,7 @@ describe('buildFeedSession', () => {
     expect(s.skipped.map((x) => x.reason)).toEqual(['foreign_currency', 'pending']);
   });
 
-  it('flags spending already imported from a CSV, which dedupKey alone would miss', () => {
+  it('flags spending already imported from a CSV under its raw card descriptor', () => {
     const existing: Transaction[] = [
       {
         id: 'csv-1',
@@ -45,12 +45,8 @@ describe('buildFeedSession', () => {
     // The feed's enriched name differs from the CSV's raw string.
     const row = feed({ enrichment: { merchant_name: 'Tesco' } });
 
-    // The pre-existing exact-match key does not see these as the same spend.
-    expect(dedupKey({ date: '2026-11-20', amount: 1250, merchant: 'Tesco' })).not.toBe(
-      dedupKey(existing[0]),
-    );
-
-    // The feed session does.
+    // One shared rule now, so the feed session sees these as the same spend
+    // even though the enriched name and the raw descriptor differ.
     const s = buildFeedSession([row], existing);
     expect(s.rows[0].duplicate).toBe(true);
     expect(s.rows[0].include).toBe(false);
