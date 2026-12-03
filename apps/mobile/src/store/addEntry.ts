@@ -63,3 +63,22 @@ export function entryToParams(t: Transaction): AddParams {
   if (t.merchant) params.merchant = t.merchant;
   return params;
 }
+
+/**
+ * Whether the form holds exactly what the transaction already says.
+ *
+ * Saving an edit stamps `editedAt`, and the spec's reconcile rule says a row
+ * carrying that marker must never be overwritten by a later sync. So opening a
+ * row out of curiosity and pressing save would freeze it against the feed
+ * forever. An absent note and an empty one are the same thing.
+ */
+export function isUnchanged(
+  existing: Transaction,
+  next: { amount: Pence; categoryId: string; note?: string },
+): boolean {
+  return (
+    existing.amount === next.amount &&
+    existing.categoryId === next.categoryId &&
+    (existing.note ?? '') === (next.note ?? '')
+  );
+}

@@ -35,8 +35,12 @@ export function formatGBP(pence: Pence, mode: MoneyMode = 'auto'): string {
  * delete ".00" before correcting an amount.
  */
 export function toAmountInput(pence: Pence): string {
-  const negative = pence < 0;
-  const abs = Math.abs(pence);
+  // Rounded first: a fractional pence would otherwise produce "12.50.4", which
+  // parseAmount reads back as a different number. Money must not change value
+  // by passing through a text field.
+  const whole_pence = Math.round(pence);
+  const negative = whole_pence < 0;
+  const abs = Math.abs(whole_pence);
   const whole = Math.trunc(abs / 100);
   const remainder = abs % 100;
   const body = remainder === 0 ? `${whole}` : `${whole}.${`${remainder}`.padStart(2, '0')}`;

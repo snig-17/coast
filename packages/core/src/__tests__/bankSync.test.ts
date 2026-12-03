@@ -129,7 +129,7 @@ describe('dedupeAgainst', () => {
 
   it('recognises spending already imported from a CSV', () => {
     // The CSV row has its own id and the bank's raw merchant string; the
-    // feed row has TrueLayer's cleaned one. Same purchase.
+    // feed row has the provider's cleaned one. Same purchase.
     const { rows } = mapFeed([feed({ enrichment: { merchant_name: 'Tesco' } })]);
     const { fresh, duplicates } = dedupeAgainst(rows, [held({ id: 'csv-99' })]);
     expect(fresh).toEqual([]);

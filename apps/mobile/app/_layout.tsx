@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { fontMap } from '../src/design/fonts';
 import { coastStore } from '../src/store/store';
-import { loadState, loadQueue, persist } from '../src/store/persistence';
+import { loadState, loadQueue, createPersister } from '../src/store/persistence';
 import { collapse } from '../src/store/mutations';
 import { asyncStorageKV } from '../src/store/asyncStorage';
 
@@ -29,12 +29,16 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!hydrated) return;
+    // One writer, serialised: the store emits on every change, and two persists
+    // in flight can interleave their awaits and land a later state beside an
+    // earlier queue.
+    const write = createPersister(asyncStorageKV);
     const unsub = coastStore.subscribe((state) => {
       // Collapsed on the way to disk: a row edited twenty times offline is one
-      // pending write, so the queue stays proportional to rows touched. persist
-      // writes the queue first, so a crash can only replay a write, never lose
-      // one.
-      void persist(asyncStorageKV, state.data, state.queueOwner, collapse(state.queue));
+      // pending write, so the queue stays proportional to rows touched.
+      write(state.data, state.queueOwner, collapse(state.queue)).catch(
+        (e) => console.error('Coast could not save to this device:', e),
+      );
     });
     return unsub;
   }, [hydrated]);

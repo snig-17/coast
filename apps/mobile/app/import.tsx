@@ -66,7 +66,7 @@ export default function Import() {
   const onCommit = () => {
     if (!session) return;
     const now = Date.now();
-    const txns = commitRows(session.rows, (_r, i) => `imp_${now}_${i}`);
+    const txns = commitRows(session.rows, (_r, i) => `imp_${now}_${i}`, 'import');
     if (txns.length === 0) return;
     addTransactions(txns);
     router.back();

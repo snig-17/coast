@@ -11,6 +11,7 @@ import { ProviderConnection } from './types';
  */
 export type HealthState =
   | 'connected'
+  | 'stale'
   | 'syncing_failed'
   | 'needs_reconnect'
   | 'consent_expiring'
@@ -27,17 +28,26 @@ export interface Health {
 /** Warn this many days before a consent lapses, so reconnecting is never a surprise. */
 export const CONSENT_WARNING_DAYS = 7;
 
-/** Past this, a screen says when the figures were last confirmed. */
+/**
+  * Past this, the state becomes 'stale' and the sentence carries the age.
+  *
+  * It is a state rather than only a number because a screen that switches on
+  * the state would otherwise render "up to date" over month-old figures. With
+  * BankSync there is no consent object to read, so staleness is the only
+  * warning a user gets before their permission quietly lapses.
+  */
 export const STALE_HOURS = 48;
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
 
 export function connectionHealth(c: ProviderConnection, now: Date): Health {
-  const staleHours =
-    c.lastSuccessAt === undefined
-      ? undefined
-      : Math.floor((now.getTime() - new Date(c.lastSuccessAt).getTime()) / HOUR_MS);
+  // A timestamp we cannot parse is no timestamp. Reporting NaN hours would put
+  // "NaN days old" in front of a user.
+  const lastSuccessMs = c.lastSuccessAt === undefined ? NaN : Date.parse(c.lastSuccessAt);
+  const staleHours = Number.isNaN(lastSuccessMs)
+    ? undefined
+    : Math.floor((now.getTime() - lastSuccessMs) / HOUR_MS);
 
   const withStale = (state: HealthState, reason: string): Health =>
     staleHours === undefined ? { state, reason } : { state, reason, staleHours };
@@ -66,7 +76,7 @@ export function connectionHealth(c: ProviderConnection, now: Date): Health {
     );
   }
 
-  if (c.lastSuccessAt === undefined) {
+  if (staleHours === undefined) {
     return { state: 'syncing_failed', reason: 'Nothing has arrived from this bank yet.' };
   }
 
@@ -77,14 +87,28 @@ export function connectionHealth(c: ProviderConnection, now: Date): Health {
     );
   }
 
-  if (c.consentExpiresAt !== undefined) {
-    const daysLeft = (new Date(c.consentExpiresAt).getTime() - now.getTime()) / DAY_MS;
+  const expiryMs = c.consentExpiresAt === undefined ? NaN : Date.parse(c.consentExpiresAt);
+  if (!Number.isNaN(expiryMs)) {
+    const daysLeft = (expiryMs - now.getTime()) / DAY_MS;
+    // Already past. consentStatus not having caught up is the provider's lag,
+    // not a reason to tell the user it runs out "soon" and they can wait.
+    if (daysLeft <= 0) {
+      return withStale(
+        'needs_reconnect',
+        'Your permission for this bank has run out. Reconnect to keep your figures up to date.',
+      );
+    }
     if (daysLeft <= CONSENT_WARNING_DAYS) {
       return withStale(
         'consent_expiring',
         'Your permission for this bank runs out soon. Reconnect when it suits you.',
       );
     }
+  }
+
+  if (staleHours >= STALE_HOURS) {
+    const days = Math.floor(staleHours / 24);
+    return withStale('stale', `Connected, but these figures are ${days} days old.`);
   }
 
   return withStale('connected', 'Connected and up to date.');

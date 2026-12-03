@@ -54,3 +54,13 @@ describe('toAmountInput', () => {
     }
   });
 });
+
+describe('toAmountInput on a value that is not whole pence', () => {
+  it('rounds rather than emitting two decimal points', () => {
+    // 1250.4 used to produce "12.50.4", which parseAmount then read as 1250 —
+    // a silent value change in money code.
+    expect(toAmountInput(1250.4)).toBe('12.50');
+    expect(toAmountInput(1250.6)).toBe('12.51');
+    expect(parseAmount(toAmountInput(1250.4))).toBe(1250);
+  });
+});

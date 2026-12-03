@@ -22,7 +22,7 @@ import { ParsedTransaction } from './csv';
 import { Transaction } from './types';
 import { findDuplicate } from './dedupe';
 
-/** The subset of TrueLayer's Data V3 transaction we rely on. */
+/** The subset of a provider's transaction row we rely on. */
 export interface FeedTransactionInput {
   id: string;
   timestamp: string;          // RFC 3339
@@ -48,8 +48,14 @@ export interface FeedTransaction extends ParsedTransaction {
   /**
    * Reported pending rather than settled. Kept rather than dropped: a feature
    * cannot flag what it never received, and the spec requires pending spending
-   * to be visible. Dedupe on the provider id stops it being counted again when
-   * it settles.
+   * to be visible.
+   *
+   * Dedupe on the provider id catches a pending row that settles under the SAME
+   * id — and that is all it catches. BankSync and Salt Edge both document
+   * pending ids as unstable across a fetch, so the same spend can return with a
+   * new id and be counted twice. What actually closes that is the
+   * delete-before-apply rule in Task 6 of the Feature 0 plan: drop stored
+   * pending feed rows before applying a sync. Do not assume this is handled.
    */
   pending: boolean;
 }
@@ -95,7 +101,7 @@ export function mapFeed(items: FeedTransactionInput[]): MappedFeed {
     const date = isoDate(t.timestamp);
     if (!date) { skip(t, 'bad_date'); continue; }
 
-    // Prefer TrueLayer's cleaned merchant name over the bank's raw string:
+    // Prefer the provider's cleaned merchant name over the bank's raw string:
     // "Tesco" categorises, "TESCO STORES 3297 LONDON SW1" is the same
     // merchant but noisier to read on Activity.
     const merchant = (t.enrichment?.merchant_name || t.description || '').trim();

@@ -40,9 +40,7 @@ eas.json.local
 # graphify knowledge-graph output (regenerate with /graphify)
 graphify-out/
 
-# spike secrets
-spike/bank-sync/.env
 
-# Salt Edge server: credentials and local customer id
+# Provider servers: credentials and local state
 server/.env
 server/.state.json

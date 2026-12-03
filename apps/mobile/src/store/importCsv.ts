@@ -69,15 +69,17 @@ export function summarize(rows: ImportRow[]): ImportSummary {
 /**
  * Turn reviewed rows into transactions.
  *
- * `source` has to be passed, because this is the commit path for both a CSV
- * the user chose to import and a bank feed that arrived on its own, and a
- * later sync needs to know which rows it owns. It defaults to 'import' so the
- * CSV screen reads unchanged.
+ * `source` is required, not defaulted. This is the commit path for both a CSV
+ * the user chose to import and a bank feed that arrived on its own, and a later
+ * sync needs to know which rows it owns. A silent default is what made the
+ * original bug invisible — every caller said 'import' by accident — and with
+ * nothing reading `source` yet, a third caller getting it wrong would be caught
+ * by no test and no screen.
  */
 export function commitRows(
   rows: ImportRow[],
   makeId: (r: ImportRow, i: number) => string,
-  source: EntrySource = 'import',
+  source: EntrySource,
 ): Transaction[] {
   return rows
     .filter((r) => r.include)

@@ -1,11 +1,11 @@
 /**
  * Open banking sync, behind EXPO_PUBLIC_BANK_SYNC.
  *
- * Talks to the local server in `server/`, never to the provider directly: Salt
- * Edge authenticates with an App-id and Secret, which cannot live in a bundle.
+ * Talks to the local server in `server/`, never to the provider directly:
+ * BankSync authenticates with an API key, which cannot live in a bundle.
  *
- * NOT YET REWIRED. This screen still speaks the TrueLayer spike server's
- * contract, which `server/saltedge.mjs` replaced. Task 7 of
+ * NOT YET REWIRED. This screen still speaks the deleted TrueLayer spike
+ * server's contract, which `server/banksync.mjs` replaced. Task 7 of
  * docs/superpowers/plans/2026-12-03-feature-0-connection-and-sync.md rebuilds
  * it against the new routes and adds the account confirmation and connection
  * health Feature 0 requires. It is off by default until then.
@@ -31,7 +31,6 @@ type Account = { id: string; type: string; currency?: string; account_holder_nam
 
 const SKIP_LABEL: Record<string, string> = {
   inflow: 'money in',
-  pending: 'still pending',
   foreign_currency: 'not in pounds',
   zero: 'zero value',
   bad_date: 'unreadable date',
@@ -255,6 +254,7 @@ export default function BankSync() {
                   <AppText variant="body">{r.merchant || '(no description)'}</AppText>
                   <AppText variant="label" muted>
                     {r.date} · {r.categoryId}{r.duplicate ? ' · ALREADY HAVE IT' : ''}
+                    {r.pending ? ' · PENDING' : ''}
                   </AppText>
                 </View>
                 <Money pence={r.amount} variant="body" />

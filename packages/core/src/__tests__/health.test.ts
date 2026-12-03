@@ -89,4 +89,46 @@ describe('connectionHealth', () => {
       expect(reason).not.toMatch(/Error|error_class|null|undefined|NaN|_/);
     }
   });
+
+  it('does not claim to be up to date once the figures are past the stale threshold', () => {
+    const h = connectionHealth(
+      { ...base, consentStatus: 'active', lastSuccessAt: '2026-11-03T12:00:00Z' },
+      NOW,
+    );
+    expect(h.state).toBe('stale');
+    expect(h.reason).not.toMatch(/up to date/i);
+    expect(h.reason).toMatch(/30 days/);
+  });
+
+  it('is still connected just under the stale threshold', () => {
+    const justUnder = new Date(NOW.getTime() - (STALE_HOURS - 1) * 3600000).toISOString();
+    expect(connectionHealth({ ...base, consentStatus: 'active', lastSuccessAt: justUnder }, NOW).state).toBe(
+      'connected',
+    );
+  });
+
+  it('needs a reconnect when the expiry date has already passed, whatever the status says', () => {
+    // Relying on the provider to flip consentStatus is relying on the provider.
+    // The date is the fact we hold.
+    const h = connectionHealth(
+      { ...base, consentStatus: 'active', consentExpiresAt: '2026-12-01T00:00:00Z', lastSuccessAt: '2026-12-03T06:00:00Z' },
+      NOW,
+    );
+    expect(h.state).toBe('needs_reconnect');
+    expect(h.reason).not.toMatch(/soon|when it suits/i);
+  });
+
+  it('never reports NaN hours for an unparseable last-success timestamp', () => {
+    const h = connectionHealth({ ...base, consentStatus: 'active', lastSuccessAt: 'not-a-date' }, NOW);
+    expect(h.staleHours).toBeUndefined();
+    expect(Number.isNaN(h.staleHours as number)).toBe(false);
+  });
+
+  it('does not warn on an unparseable consent expiry, rather than warning at random', () => {
+    const h = connectionHealth(
+      { ...base, consentStatus: 'active', consentExpiresAt: 'not-a-date', lastSuccessAt: '2026-12-03T06:00:00Z' },
+      NOW,
+    );
+    expect(h.state).toBe('connected');
+  });
 });

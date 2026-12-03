@@ -3,7 +3,7 @@ import { ScrollView, View, Pressable, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Transaction } from '@coast/core';
 import { useCoastStore } from '../src/store/store';
-import { parseAddParams, buildTransaction, entryToParams } from '../src/store/addEntry';
+import { parseAddParams, buildTransaction, entryToParams, isUnchanged } from '../src/store/addEntry';
 import { Screen } from '../src/design/primitives/Screen';
 import { AppText } from '../src/design/primitives/Text';
 import { Money } from '../src/design/primitives/Money';
@@ -69,6 +69,13 @@ export default function AddEntry() {
   const onSave = () => {
     if (!canSave) return;
     if (existing) {
+      // Saving stamps editedAt, and a row carrying that must never be
+      // overwritten by a later sync. Opening a row out of curiosity and
+      // pressing save would otherwise freeze it against the feed forever.
+      if (isUnchanged(existing, { amount: parsed.amount, categoryId: parsed.categoryId, note: parsed.note })) {
+        router.back();
+        return;
+      }
       const next: Transaction = {
         ...existing,
         amount: parsed.amount,

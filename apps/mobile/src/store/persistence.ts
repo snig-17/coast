@@ -90,11 +90,14 @@ export async function saveQueue(
 /**
  * Persist both halves, queue first.
  *
- * They were two un-awaited writes in no order, so a crash between them could
- * leave the new state beside the old queue: a row deleted locally with its
- * delete missing, which the next reconcile would resurrect. Queue first means
- * a crash can only leave the queue ahead of the state — a write replayed,
- * never a write lost.
+ * Queue first because a crash between them can then only leave the queue ahead
+ * of the state — a write replayed, never a write lost.
+ *
+ * Both are attempted even when the first fails. Making the state write
+ * conditional on the queue write would mean one storage error stopped the
+ * user's figures reaching disk at all, silently, for the rest of the session:
+ * a fix for one data-loss window that opened another. The error is rethrown
+ * rather than swallowed, so a caller can say something.
  */
 export async function persist(
   kv: KeyValueStore,
@@ -102,6 +105,40 @@ export async function persist(
   accountId: string | null,
   mutations: Mutation[],
 ): Promise<void> {
-  await saveQueue(kv, accountId, mutations);
-  await saveState(kv, state);
+  let failure: unknown;
+  try {
+    await saveQueue(kv, accountId, mutations);
+  } catch (e) {
+    failure = e;
+  }
+  try {
+    await saveState(kv, state);
+  } catch (e) {
+    failure = failure ?? e;
+  }
+  if (failure !== undefined) throw failure;
+}
+
+/**
+ * A persist that runs one write at a time.
+ *
+ * The store emits on every change, so two persists can be in flight at once.
+ * Un-sequenced, their awaits interleave and the queue on disk can come from the
+ * earlier call while the state comes from the later — exactly the "state ahead
+ * of queue" the ordering above exists to prevent. Chaining makes the guarantee
+ * hold for the real call pattern rather than for one call in isolation.
+ *
+ * A failed write does not wedge the chain; the next one still runs.
+ */
+export function createPersister(
+  kv: KeyValueStore,
+): (state: CoastState, accountId: string | null, mutations: Mutation[]) => Promise<void> {
+  let chain: Promise<void> = Promise.resolve();
+  return (state, accountId, mutations) => {
+    chain = chain.then(
+      () => persist(kv, state, accountId, mutations),
+      () => persist(kv, state, accountId, mutations),
+    );
+    return chain;
+  };
 }

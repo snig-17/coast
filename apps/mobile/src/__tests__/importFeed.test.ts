@@ -51,7 +51,7 @@ describe('buildFeedSession', () => {
     expect(s.rows[0].duplicate).toBe(true);
     expect(s.rows[0].include).toBe(false);
     expect(s.duplicateCount).toBe(1);
-    expect(commitRows(s.rows, feedRowId)).toEqual([]);
+    expect(commitRows(s.rows, feedRowId, 'feed')).toEqual([]);
   });
 
   it('commits rows as source feed, so a later sync can tell which rows it owns', () => {
@@ -59,9 +59,9 @@ describe('buildFeedSession', () => {
     expect(commitRows(s.rows, feedRowId, 'feed')[0].source).toBe('feed');
   });
 
-  it('still commits CSV rows as source import when no source is given', () => {
+  it('commits as whatever source the caller names, with no silent default', () => {
     const s = buildFeedSession([feed()], []);
-    expect(commitRows(s.rows, feedRowId)[0].source).toBe('import');
+    expect(commitRows(s.rows, feedRowId, 'import')[0].source).toBe('import');
   });
 
   it('commits fresh rows under the provider id, so a re-sync is idempotent', () => {
@@ -71,7 +71,7 @@ describe('buildFeedSession', () => {
 
     const second = buildFeedSession([feed()], committed);
     expect(second.rows[0].duplicate).toBe(true);
-    expect(commitRows(second.rows, feedRowId)).toEqual([]);
+    expect(commitRows(second.rows, feedRowId, 'feed')).toEqual([]);
   });
 });
 

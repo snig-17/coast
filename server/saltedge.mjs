@@ -191,6 +191,11 @@ createServer(async (req, res) => {
     // language, but a developer needs to know which wall they hit.
     send(e.status ?? 500, { error: e.message, class: e.class ?? 'ServerError' });
   }
-}).listen(PORT, () => {
+// Loopback only. Node's default is every interface, which would let anyone on
+// the same Wi-Fi read every account and transaction this credential reaches —
+// the server holds a secret precisely so that cannot happen. The iOS Simulator
+// shares the host's network, so localhost is all it needs; a physical device
+// would need a LAN bind AND a shared secret, not an open port.
+}).listen(PORT, '127.0.0.1', () => {
   console.log(`Salt Edge server on http://localhost:${PORT} (customer: ${readState().customerId ?? 'not yet created'})`);
 });

@@ -34,7 +34,11 @@ function loadEnv() {
   if (!existsSync(path)) return;
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     const m = /^([A-Z0-9_]+)\s*=\s*(.*)$/.exec(line.trim());
-    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].trim();
+    // Strip matching quotes: KEY="abc" otherwise yields a key with literal
+    // quotes in it and a baffling 401.
+    if (m && process.env[m[1]] === undefined) {
+      process.env[m[1]] = m[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+    }
   }
 }
 loadEnv();
@@ -95,7 +99,9 @@ function list(j) {
 }
 
 const ROUTES = {
-  'GET /health': async () => ({ ok: true, configured: true, mode, bearer: bearer !== null }),
+  // No `configured` field: the process exits when it is not, so it could only
+  // ever report true and would read as a check that had been made.
+  'GET /health': async () => ({ ok: true, mode, bearer: bearer !== null }),
 
   'GET /connections': async () => list(await banksync('/banks', 'banks')),
 
@@ -132,19 +138,34 @@ const ROUTES = {
     const out = [];
     let cursor = '';
     let pages = 0;
+    let more = false;
     for (; pages < 20; pages++) {
       const path =
         `/banks/${encodeURIComponent(bankId)}/accounts/${encodeURIComponent(accountId)}` +
-        `/transactions?from=${from}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+        `/transactions?from=${encodeURIComponent(from)}` +
+        `${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
       const j = await banksync(path, 'transactions');
       out.push(...list(j));
       const meta = j?.meta ?? {};
       cursor = String(meta.cursor ?? '');
-      if (meta.hasMore !== true || !cursor) break;
+      more = meta.hasMore === true && Boolean(cursor);
+      if (!more) break;
     }
-    // Say how far back this actually reached: the spec requires a partial
-    // history be recorded rather than implied.
-    return { transactions: out, historyFromDate: from, pages: pages + 1 };
+    // requestedFrom is the floor we asked for. historyFromDate is the oldest
+    // transaction that actually came back, which is what the spec means by
+    // recording a partial history rather than implying a full period — a bank
+    // that returned 32 days must not let a screen claim 90. Null when there is
+    // nothing to derive it from; the caller must not substitute the request.
+    const dates = out.map((t) => String(t?.date ?? '').slice(0, 10)).filter(Boolean).sort();
+    // truncated matters in a finance app: stopping at the page cap and looking
+    // complete is a wrong figure, not a missing feature.
+    return {
+      transactions: out,
+      requestedFrom: from,
+      historyFromDate: dates[0] ?? null,
+      pages: pages + 1,
+      truncated: more,
+    };
   },
 
   'POST /connect': async (_q, body) => {
@@ -159,8 +180,10 @@ const ROUTES = {
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const state = randomBytes(16).toString('hex');
-    pkce = { verifier, state };
     const callback = body?.returnTo ?? RETURN_TO;
+    // The token exchange must send back the SAME redirect_uri, or it is a hard
+    // RFC 6749 failure. Keep it with the verifier rather than re-deriving it.
+    pkce = { verifier, state, callback };
     const params = new URLSearchParams({
       intent: 'install',
       response_type: 'code',
@@ -190,7 +213,7 @@ const ROUTES = {
         code,
         code_verifier: pkce.verifier,
         client_id: CLIENT_ID ?? '',
-        redirect_uri: RETURN_TO,
+        redirect_uri: pkce.callback,
         ...(process.env.BANKSYNC_CLIENT_SECRET
           ? { client_secret: process.env.BANKSYNC_CLIENT_SECRET }
           : {}),
@@ -229,6 +252,11 @@ createServer(async (req, res) => {
   } catch (e) {
     send(e.status ?? 500, { error: e.message });
   }
-}).listen(PORT, () => {
+// Loopback only. Node's default is every interface, which would let anyone on
+// the same Wi-Fi read every account and transaction this credential reaches —
+// the server holds a secret precisely so that cannot happen. The iOS Simulator
+// shares the host's network, so localhost is all it needs; a physical device
+// would need a LAN bind AND a shared secret, not an open port.
+}).listen(PORT, '127.0.0.1', () => {
   console.log(`BankSync server on http://localhost:${PORT} (mode: ${mode})`);
 });

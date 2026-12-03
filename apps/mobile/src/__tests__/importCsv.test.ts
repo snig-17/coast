@@ -94,7 +94,7 @@ describe('summarize', () => {
 describe('commitRows', () => {
   it('emits only included rows in order as import transactions', () => {
     const s = buildImportSession(AMEX, []);
-    const txns = commitRows(s.rows, (_r, i) => `imp_${i}`);
+    const txns = commitRows(s.rows, (_r, i) => `imp_${i}`, 'import');
     expect(txns).toHaveLength(2);
     expect(txns.map((t) => t.id)).toEqual(['imp_0', 'imp_1']);
     expect(txns.every((t) => t.source === 'import')).toBe(true);
@@ -105,13 +105,13 @@ describe('commitRows', () => {
   it('skips excluded rows', () => {
     const s = buildImportSession(AMEX, []);
     const rows = toggleInclude(s.rows, s.rows[0].key); // exclude first
-    const txns = commitRows(rows, (_r, i) => `imp_${i}`);
+    const txns = commitRows(rows, (_r, i) => `imp_${i}`, 'import');
     expect(txns).toHaveLength(1);
     expect(txns[0].merchant).toBe('Pret A Manger');
   });
 
   it('returns empty for an unknown file', () => {
     const s = buildImportSession('nope', []);
-    expect(commitRows(s.rows, (_r, i) => `imp_${i}`)).toEqual([]);
+    expect(commitRows(s.rows, (_r, i) => `imp_${i}`, 'import')).toEqual([]);
   });
 });

@@ -82,10 +82,15 @@ export default function Home() {
               key={t.id}
               onPress={() => router.push(`/add?id=${encodeURIComponent(t.id)}`)}
               accessibilityRole="button"
-              accessibilityLabel={`Edit ${t.merchant ?? t.note ?? t.categoryId}, ${formatGBP(t.amount)}`}
+              accessibilityLabel={`Edit ${t.merchant ?? t.note ?? t.categoryId}, ${formatGBP(t.amount)}${t.pending ? ', still pending' : ''}`}
               style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: theme.space.md }}
             >
-              <AppText variant="body">{t.merchant ?? t.note ?? t.categoryId}</AppText>
+              <AppText variant="body">
+                {t.merchant ?? t.note ?? t.categoryId}
+                {/* Counted as spending, because it is committed money — but the
+                    amount can still change, so the row says so. */}
+                {t.pending ? <AppText variant="body" muted> · PENDING</AppText> : null}
+              </AppText>
               <Money pence={t.amount} variant="body" />
             </Pressable>
           ))

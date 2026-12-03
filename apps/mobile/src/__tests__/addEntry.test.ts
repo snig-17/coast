@@ -1,5 +1,5 @@
 import { CATEGORIES } from '@coast/core';
-import { parseAddParams, buildTransaction, entryToParams } from '../store/addEntry';
+import { parseAddParams, buildTransaction, entryToParams, isUnchanged } from '../store/addEntry';
 
 describe('parseAddParams', () => {
   it('parses a pounds amount and a valid category id', () => {
@@ -76,5 +76,43 @@ describe('entryToParams', () => {
     const parsed = parseAddParams(entryToParams(held), CATEGORIES);
     expect(parsed.amount).toBe(held.amount);
     expect(parsed.categoryId).toBe(held.categoryId);
+  });
+});
+
+describe('isUnchanged', () => {
+  const held = {
+    id: 't_1',
+    amount: 1250,
+    categoryId: 'groceries',
+    date: '2026-11-20',
+    note: 'big shop',
+    merchant: 'Tesco',
+    source: 'feed' as const,
+  };
+
+  it('is true when the form holds exactly what the transaction already says', () => {
+    expect(isUnchanged(held, { amount: 1250, categoryId: 'groceries', note: 'big shop' })).toBe(true);
+  });
+
+  it('spots a changed amount, category or note', () => {
+    expect(isUnchanged(held, { amount: 1300, categoryId: 'groceries', note: 'big shop' })).toBe(false);
+    expect(isUnchanged(held, { amount: 1250, categoryId: 'eating_out', note: 'big shop' })).toBe(false);
+    expect(isUnchanged(held, { amount: 1250, categoryId: 'groceries', note: 'small shop' })).toBe(false);
+  });
+
+  it('treats a removed note as a change', () => {
+    expect(isUnchanged(held, { amount: 1250, categoryId: 'groceries' })).toBe(false);
+  });
+
+  it('treats an absent note and an empty one as the same, so whitespace is not an edit', () => {
+    const noNote = { ...held, note: undefined };
+    expect(isUnchanged(noNote, { amount: 1250, categoryId: 'groceries', note: '' })).toBe(true);
+    expect(isUnchanged(noNote, { amount: 1250, categoryId: 'groceries' })).toBe(true);
+  });
+
+  it('round-trips: a transaction turned into form params and back is unchanged', () => {
+    const p = entryToParams(held);
+    const parsed = parseAddParams(p, CATEGORIES);
+    expect(isUnchanged(held, { amount: parsed.amount, categoryId: parsed.categoryId, note: p.note })).toBe(true);
   });
 });
