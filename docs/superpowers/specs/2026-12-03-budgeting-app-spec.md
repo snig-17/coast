@@ -532,12 +532,27 @@ hidden — the spec does not permit the third option of leaving it as it is.
 
 ## R.2 Where this spec overrides the accounts design doc
 
-- **Provider.** §17.1 of the accounts design doc chose BankSync, on the grounds
-  that it is the only connection proved working for this user. This spec
-  prescribes the **Salt Edge sandbox** first. The spec wins: it is the later
-  document and the user reaffirmed it. Noted for the record: the spec's stated
-  reason is that TrueLayer is closed to new users, which is not an argument about
-  BankSync, and BankSync has a confirmed working connection.
+- **Provider: BankSync.** Settled 2026-12-03, after two reversals, and this is
+  the live decision.
+  1. The accounts design doc §17.1 chose BankSync, because it was the only
+     connection proved working for this user.
+  2. This spec prescribed the Salt Edge sandbox, because TrueLayer had closed
+     Console access to new users. That reason was about TrueLayer, not BankSync,
+     which I noted at the time.
+  3. The user then tried Salt Edge and could not get it working, and chose
+     BankSync. So the spec's prescription is overridden by what actually runs.
+
+  Salt Edge remains the documented fallback, and Task 1 of the Feature 0 plan —
+  the `Provider` interface — is what makes swapping back a new adapter rather
+  than a rewrite. That abstraction earned its keep on its first day.
+
+  **What BankSync costs us, and it is not nothing.** Its API-key mode exposes no
+  consent object, so Coast cannot read a consent expiry. The 90-day reconsent
+  that the accounts design doc called the product's central honesty problem is
+  therefore invisible to the app: we can see that a fetch failed, but not that
+  permission is about to lapse. `connectionHealth` degrades to connected versus
+  failed until the OAuth path lands, and the Home staleness line becomes the
+  only warning a user gets.
 - **Pending transactions.** `mapFeed` currently *drops* pending rows and counts
   them as a skip reason. The spec requires them shown or flagged, and requires
   that a pending transaction not flip a budget alert twice when it settles. The
@@ -562,3 +577,43 @@ cannot flag what it never received. See `FeedTransaction.pending` and the
 - The Supabase project (region, plan, keys) that the accounts design doc needs.
 - Debt interest rate and minimum payment, savings target and dream monthly
   income — the spec's own list of what the feed cannot supply.
+
+## §R.5 The BankSync contract, from working code
+
+Taken from `snig-17/wealth-overview`'s `src/lib/sync.server.ts` and
+`src/lib/banksync-parse.ts`, which is a working integration for this user, not a
+reading of documentation. Recorded here because that repo is disposable and this
+is the only durable copy.
+
+- **Base:** `https://api.banksync.io/v1`. Token endpoint `https://auth.banksync.io/token`.
+  Hosted install `https://app.banksync.io/connect/{slug}`.
+- **Auth, two modes.** `X-API-Key: <key>` for a pasted key, or
+  `Authorization: Bearer <token>` for the OAuth app install. The OAuth path is
+  PKCE (`code_challenge_method: S256`), scope `banks:read`, and its token
+  refreshes with `grant_type=refresh_token` against the token endpoint.
+- **Endpoints.** `GET /banks`; `GET /banks/{bankId}/accounts`;
+  `GET /banks/{bankId}/accounts/{accountId}/balances` (only needed when the
+  account row has no `balance`); `GET /banks/{bankId}/accounts/{accountId}/transactions?from=YYYY-MM-DD&cursor=`.
+- **Pagination.** `meta.cursor` plus `meta.hasMore === true`.
+- **Envelopes are inconsistent.** A list may arrive bare, or under `data`,
+  `items`, `results`, `banks`, `accounts`, `transactions` or `balances`. The
+  working code reads all of them defensively and so must ours.
+- **Transaction fields:** `id`, `date`, `amount`, `description` or `merchant`,
+  `pending` (boolean), `category`.
+- **Sign convention: `amount` is from the account's view, so negative is money
+  out.** This is the question Salt Edge's documentation would not answer and the
+  reason its plan needed an empirical probe. BankSync answers it in code that
+  already runs.
+- **Account fields:** `id`, `accountType` or `type`, `balance` or
+  `availableBalance`, `currency`, `accountName` or `name`, `accountNumber`.
+- **Natures** map by regex: `/credit/i` → credit, `/saving|isa/i` → savings,
+  `/invest|brokerage|pension/i` → investment, else current.
+- **Account naming:** some banks send only a number as the name, so a name that
+  is entirely digits, spaces, asterisks or dashes is replaced with the
+  institution plus the last four digits of `accountNumber`.
+- **No consent object.** There is nothing to read for consent expiry in API-key
+  mode. See §R.2.
+- **Nothing to refresh.** The working integration fetches live on every sync;
+  there is no refresh endpoint and no cooldown to respect.
+- The working code *drops* pending transactions. Coast flags them instead, per
+  this spec's "Pending" rule — so that behaviour is deliberately not copied.

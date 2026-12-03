@@ -20,6 +20,88 @@ Features 1, 2, 4 and 5 are out of scope. Subscription detection in particular is
 
 **Task 4 needs Salt Edge sandbox credentials**, and they must not pass through the chat. The server reads `SALTEDGE_APP_ID` and `SALTEDGE_SECRET` from `server/.env`, which is gitignored; Task 3 creates `server/.env.example` and you fill the real file. Tasks 1, 2, 3, 5 and 6 need nothing from you — but Task 5 cannot start until Task 4 has run, because it is written against the fixtures Task 4 records.
 
+## Amendment, 2026-12-03: the provider is BankSync, not Salt Edge
+
+The user could not get Salt Edge working and chose BankSync. Tasks 1, 2 and 3 are
+done and were provider-agnostic by design, so none of them changes — the
+`Provider` interface from Task 1 is exactly what makes this an adapter swap. The
+sections below **supersede Tasks 4 and 5** as written. The Salt Edge versions are
+left in place below, unexecuted, because provider access has already proved
+fragile twice and Salt Edge is the documented fallback.
+
+The BankSync contract is recorded in §R.5 of the spec, taken from a working
+integration in `snig-17/wealth-overview` rather than from documentation.
+
+### Task 4′ (replaces Task 4): probe BankSync and record real shapes
+
+Much smaller than the Salt Edge version, for two reasons. API-key mode needs no
+hosted consent flow, so there is no widget to complete and no polling for an
+async job. And **the sign convention is already known** — `amount` is from the
+account's view, so negative is money out — which was the whole reason the Salt
+Edge probe had to exist. This probe confirms it against live data rather than
+discovering it.
+
+**Files:** create `server/probe.mjs`; create (committed)
+`packages/core/src/__tests__/fixtures/banksync-banks.json`,
+`banksync-accounts.json`, `banksync-transactions.json`.
+
+- [ ] Step 1: write the probe — it calls the local server's `/connections`,
+  `/accounts` and `/transactions` for the first bank and account, writes each
+  response to a fixture file, and prints a summary: how many banks, accounts and
+  transactions, the `historyFromDate` actually reached, how many rows carry
+  `pending: true`, and the sign of the largest-magnitude amount.
+- [ ] Step 2: run `node server/probe.mjs` with a real key in `server/.env`.
+- [ ] Step 3: read the summary. **Stop and report if the sign is positive for
+  spending**, because §R.5 and the working integration both say otherwise and a
+  disagreement there means one of them is wrong about this account.
+- [ ] Step 4: if any fixture contains a real merchant name, account number or
+  balance you would not publish, say so before committing — `snig-17/coast` is a
+  public repo. Redact rather than skip the fixture; the shapes are what matter,
+  not the values.
+- [ ] Step 5: commit the probe and the fixtures.
+
+### Task 5′ (replaces Task 5): the BankSync adapter
+
+**Files:** create `packages/core/src/providers/banksync.ts`; modify
+`packages/core/src/index.ts`; test
+`packages/core/src/__tests__/banksync.test.ts`.
+
+**Produces:**
+- `export function pickList(j: unknown): unknown[]` — BankSync's list envelopes
+  are inconsistent; a list may arrive bare or under `data`, `items`, `results`,
+  `banks`, `accounts`, `transactions` or `balances`.
+- `export function bankSyncKind(accountType: unknown): AccountNature`
+- `export function bankSyncAccountName(a: Record<string, unknown>, institution: string): string`
+- `export function bankSyncBalancePence(a, balances, kind): Pence`
+- `export function toProviderAccount(raw, bankId, institution): ProviderAccount`
+- `export function toProviderConnection(raw): ProviderConnection` — a BankSync
+  "bank" is Coast's connection. No consent fields: see §R.2.
+- `export function toFeedInput(raw): FeedTransactionInput | undefined`
+
+Tests, beyond the happy path and against the Task 4′ fixtures:
+- `pickList` finds the array under each of the seven keys, and returns `[]` for
+  `null`, `{}` and a string.
+- A spend (negative `amount`) becomes a **negative** `amount_in_minor`, which is
+  what `mapFeed` requires; money in stays positive and `mapFeed` then skips it.
+- `19.99` becomes `1999` with no IEEE drift.
+- A credit-card balance is stored negative, per the working integration.
+- An account whose name is only digits, spaces, asterisks or dashes is replaced
+  with the institution plus the last four of `accountNumber` — this is real
+  behaviour from banks, not defensiveness.
+- `pending: true` maps to `status: 'pending'`, **not** dropped. The working
+  integration filters pending rows out; this spec requires them flagged, so that
+  behaviour is deliberately not copied.
+- A row with no usable date is skipped rather than dated today.
+
+### What else changes
+
+- **Task 6** is unaffected: it works on `FeedTransactionInput` and `Transaction`.
+- **Task 7** loses the consent-expiry parts of the health display, because
+  BankSync's API-key mode exposes no consent object. `connectionHealth` degrades
+  to connected versus failed, and the Home staleness line becomes the only
+  warning a user gets before permission lapses. That is a real loss and §R.2
+  records it.
+
 ## Global Constraints
 
 - **The App-id and Secret never reach the app bundle.** Every Salt Edge call goes through the local server. `EXPO_PUBLIC_*` env vars are inlined at bundle time, so a secret in one is a published secret.

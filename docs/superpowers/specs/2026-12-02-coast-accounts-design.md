@@ -369,7 +369,9 @@ out so they can be checked rather than discovered:
 
 These gate the plan and cannot be answered from the repo.
 
-**17.1 Provider — answered as BankSync, my call, open to objection.**
+**17.1 Provider — BankSync. Confirmed by the user on 2026-12-03 after trying
+Salt Edge and being unable to get it working. The reasoning below stands; see
+§R.2 of the 2026-12-03 budgeting spec for the full history of the reversals.**
 
 The user asked what Snoop uses. Snoop is not a model available here: it holds its **own**
 FCA registration as a Registered Account Information Service Provider (USnoop Limited,
