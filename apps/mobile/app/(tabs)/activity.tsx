@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, View, Pressable } from 'react-native';
+import { useRouter } from 'expo-router';
+import { formatGBP } from '@coast/core';
 import { useCoastStore } from '../../src/store/store';
 import { selectPayCycleAtOffset, selectCycleSummaryAtOffset, selectCycleTransactions } from '../../src/store/cycleNav';
 import { cycleLabel } from '../../src/viz/format';
@@ -17,6 +19,7 @@ const GROUP_NAMES: Record<string, string> = {
 };
 
 export default function Activity() {
+  const router = useRouter();
   const data = useCoastStore((s) => s.data);
   const [offset, setOffset] = useState(0);
   const now = new Date();
@@ -62,10 +65,16 @@ export default function Activity() {
           <AppText variant="body" muted>No transactions for {cycleLabel(cycle)}.</AppText>
         ) : (
           txns.map((t) => (
-            <View key={t.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: theme.space.md }}>
+            <Pressable
+              key={t.id}
+              onPress={() => router.push(`/add?id=${encodeURIComponent(t.id)}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${t.merchant ?? t.note ?? t.categoryId}, ${formatGBP(t.amount)}`}
+              style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: theme.space.md }}
+            >
               <AppText variant="body">{t.merchant ?? t.note ?? t.categoryId}</AppText>
               <Money pence={t.amount} variant="body" />
-            </View>
+            </Pressable>
           ))
         )}
       </ScrollView>

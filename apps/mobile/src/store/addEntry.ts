@@ -1,4 +1,11 @@
-import { parseAmount, categorize, Category, Transaction, Pence } from '@coast/core';
+import {
+  parseAmount,
+  categorize,
+  toAmountInput,
+  Category,
+  Transaction,
+  Pence,
+} from '@coast/core';
 
 export interface AddParams {
   amount?: string;
@@ -43,4 +50,16 @@ export function buildTransaction(parsed: ParsedEntry, dateIso: string, id: strin
   if (parsed.note) t.note = parsed.note;
   if (parsed.merchant) t.merchant = parsed.merchant;
   return t;
+}
+
+/**
+ * A held transaction as the add screen's own params, so editing reuses that
+ * screen instead of growing a second form. The inverse of parseAddParams for
+ * everything the form can change.
+ */
+export function entryToParams(t: Transaction): AddParams {
+  const params: AddParams = { amount: toAmountInput(t.amount), category: t.categoryId };
+  if (t.note) params.note = t.note;
+  if (t.merchant) params.merchant = t.merchant;
+  return params;
 }

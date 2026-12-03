@@ -1,5 +1,5 @@
 import { CATEGORIES } from '@coast/core';
-import { parseAddParams, buildTransaction } from '../store/addEntry';
+import { parseAddParams, buildTransaction, entryToParams } from '../store/addEntry';
 
 describe('parseAddParams', () => {
   it('parses a pounds amount and a valid category id', () => {
@@ -44,5 +44,37 @@ describe('buildTransaction', () => {
     const t = buildTransaction({ amount: 500, categoryId: 'uncategorised' }, '2026-08-09', 't_2');
     expect(t.note).toBeUndefined();
     expect(t.merchant).toBeUndefined();
+  });
+});
+
+describe('entryToParams', () => {
+  const held = {
+    id: 't_1',
+    amount: 1250,
+    categoryId: 'groceries',
+    date: '2026-11-20',
+    note: 'big shop',
+    merchant: 'Tesco',
+    source: 'manual' as const,
+  };
+
+  it('turns a held transaction back into the form the add screen takes', () => {
+    expect(entryToParams(held)).toEqual({
+      amount: '12.50',
+      category: 'groceries',
+      note: 'big shop',
+      merchant: 'Tesco',
+    });
+  });
+
+  it('leaves out note and merchant when the transaction has none', () => {
+    const bare = { id: 't_2', amount: 500, categoryId: 'eating_out', date: '2026-11-20', source: 'manual' as const };
+    expect(entryToParams(bare)).toEqual({ amount: '5', category: 'eating_out' });
+  });
+
+  it('round-trips: editing nothing leaves the same amount and category', () => {
+    const parsed = parseAddParams(entryToParams(held), CATEGORIES);
+    expect(parsed.amount).toBe(held.amount);
+    expect(parsed.categoryId).toBe(held.categoryId);
   });
 });

@@ -25,3 +25,20 @@ export function formatGBP(pence: Pence, mode: MoneyMode = 'auto'): string {
   }
   return `${negative ? '-' : ''}£${body}`;
 }
+
+/**
+ * Pence as a plain decimal string for a text input: 1250 -> "12.50", 1200 -> "12".
+ *
+ * Not formatGBP: that is for reading, and carries a currency symbol and
+ * thousands separators. This is for typing into, so it round-trips through
+ * parseAmount and drops decimals that are only zeroes — nobody wants to
+ * delete ".00" before correcting an amount.
+ */
+export function toAmountInput(pence: Pence): string {
+  const negative = pence < 0;
+  const abs = Math.abs(pence);
+  const whole = Math.trunc(abs / 100);
+  const remainder = abs % 100;
+  const body = remainder === 0 ? `${whole}` : `${whole}.${`${remainder}`.padStart(2, '0')}`;
+  return negative ? `-${body}` : body;
+}

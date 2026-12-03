@@ -1,4 +1,4 @@
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useCoastStore } from '../../src/store/store';
 import { selectSpendRoom, selectPayCycle, selectLeaksAnnual } from '../../src/store/selectors';
@@ -78,10 +78,16 @@ export default function Home() {
           <AppText variant="body" muted>Nothing logged yet.</AppText>
         ) : (
           data.transactions.slice(0, 5).map((t) => (
-            <View key={t.id} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: theme.space.md }}>
+            <Pressable
+              key={t.id}
+              onPress={() => router.push(`/add?id=${encodeURIComponent(t.id)}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${t.merchant ?? t.note ?? t.categoryId}, ${formatGBP(t.amount)}`}
+              style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: theme.space.md }}
+            >
               <AppText variant="body">{t.merchant ?? t.note ?? t.categoryId}</AppText>
               <Money pence={t.amount} variant="body" />
-            </View>
+            </Pressable>
           ))
         )}
       </ScrollView>

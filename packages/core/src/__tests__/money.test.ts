@@ -1,4 +1,4 @@
-import { parseAmount, formatGBP } from '../money';
+import { parseAmount, formatGBP, toAmountInput } from '../money';
 
 describe('parseAmount', () => {
   it('parses plain and symbol-prefixed amounts to pence', () => {
@@ -31,5 +31,26 @@ describe('formatGBP', () => {
   });
   it('keeps a leading minus for negatives', () => {
     expect(formatGBP(-1250)).toBe('-£12.50');
+  });
+});
+
+describe('toAmountInput', () => {
+  it('drops the decimals when there are no pence, so there is nothing to delete', () => {
+    expect(toAmountInput(1200)).toBe('12');
+  });
+
+  it('keeps both decimal places when there are pence', () => {
+    expect(toAmountInput(1250)).toBe('12.50');
+    expect(toAmountInput(1205)).toBe('12.05');
+  });
+
+  it('uses no thousands separator, because the field is for typing in', () => {
+    expect(toAmountInput(123456)).toBe('1234.56');
+  });
+
+  it('round-trips through parseAmount for every shape the app can hold', () => {
+    for (const pence of [0, 1, 5, 99, 100, 1205, 1250, 123456, 999999]) {
+      expect(parseAmount(toAmountInput(pence))).toBe(pence);
+    }
   });
 });
