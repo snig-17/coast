@@ -39,13 +39,19 @@ export interface FeedTransactionInput {
 
 export type SkipReason =
   | 'inflow'            // money in: Coast only tracks spending
-  | 'pending'           // amount and id can both still change
   | 'foreign_currency'  // Coast's Pence is GBP-only; Revolut holds EUR/USD too
   | 'zero'              // nothing to record
   | 'bad_date';         // unparseable timestamp
 
 export interface FeedTransaction extends ParsedTransaction {
   feedId: string;       // the provider's own id, used for exact dedupe
+  /**
+   * Reported pending rather than settled. Kept rather than dropped: a feature
+   * cannot flag what it never received, and the spec requires pending spending
+   * to be visible. Dedupe on the provider id stops it being counted again when
+   * it settles.
+   */
+  pending: boolean;
 }
 
 export interface Skipped {
@@ -83,7 +89,6 @@ export function mapFeed(items: FeedTransactionInput[]): MappedFeed {
 
   for (const t of items) {
     if (t.currency !== 'GBP') { skip(t, 'foreign_currency'); continue; }
-    if (t.status !== 'settled') { skip(t, 'pending'); continue; }
     if (t.amount_in_minor === 0) { skip(t, 'zero'); continue; }
     if (t.amount_in_minor > 0) { skip(t, 'inflow'); continue; }
 
@@ -96,7 +101,14 @@ export function mapFeed(items: FeedTransactionInput[]): MappedFeed {
     const merchant = (t.enrichment?.merchant_name || t.description || '').trim();
     const amount: Pence = Math.abs(t.amount_in_minor);
 
-    rows.push({ date, amount, merchant, categoryId: categorize(merchant), feedId: t.id });
+    rows.push({
+      date,
+      amount,
+      merchant,
+      categoryId: categorize(merchant),
+      feedId: t.id,
+      pending: t.status !== 'settled',
+    });
   }
 
   return { rows, skipped };
@@ -157,7 +169,7 @@ export function dedupeAgainst(
 
 /** Turn a deduped feed row into a Coast transaction ready for the store. */
 export function toTransaction(row: FeedTransaction): Transaction {
-  return {
+  const t: Transaction = {
     id: feedTransactionId(row.feedId),
     amount: row.amount,
     categoryId: row.categoryId,
@@ -165,4 +177,8 @@ export function toTransaction(row: FeedTransaction): Transaction {
     merchant: row.merchant,
     source: 'feed',
   };
+  // Only set when true: a settled row should not carry a false flag through
+  // persistence for every transaction the user ever makes.
+  if (row.pending) t.pending = true;
+  return t;
 }

@@ -46,6 +46,7 @@ export function buildFeedSession(
       key: r.feedId,          // the provider's id, so commit ids are stable
       duplicate,
       include: !duplicate,
+      pending: r.pending,     // the review screen labels these
     };
   });
 

@@ -39,6 +39,7 @@ describe('mapFeed', () => {
       merchant: 'TESCO STORES 3297 LONDON',
       categoryId: 'groceries',
       feedId: 'tx-1',
+      pending: false,
     });
   });
 
@@ -48,10 +49,25 @@ describe('mapFeed', () => {
     expect(skipped[0].reason).toBe('inflow');
   });
 
-  it('drops pending rows, whose amount and id can still change', () => {
+  it('keeps pending rows and marks them, rather than dropping them', () => {
     const { rows, skipped } = mapFeed([feed({ status: 'pending' })]);
-    expect(rows).toEqual([]);
-    expect(skipped[0].reason).toBe('pending');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].pending).toBe(true);
+    expect(skipped).toHaveLength(0);
+  });
+
+  it('marks a settled row as not pending', () => {
+    const { rows } = mapFeed([feed()]);
+    expect(rows[0].pending).toBe(false);
+  });
+
+  it('a pending row that settles under the same provider id is one spend, not two', () => {
+    const { rows: asPending } = mapFeed([feed({ status: 'pending' })]);
+    const committed = [toTransaction(asPending[0])];
+    const { rows: asSettled } = mapFeed([feed({ status: 'settled' })]);
+    const { fresh, duplicates } = dedupeAgainst(asSettled, committed);
+    expect(fresh).toHaveLength(0);
+    expect(duplicates[0].by).toBe('feed_id');
   });
 
   it('drops non-GBP rows rather than mis-stating them as pence', () => {
@@ -94,8 +110,10 @@ describe('mapFeed', () => {
       feed({ id: 'c', currency: 'USD' }),
       feed({ id: 'd', amount_in_minor: 500 }),
     ]);
-    expect(rows.map((r) => r.feedId)).toEqual(['a']);
-    expect(skipped.map((s) => s.feedId)).toEqual(['b', 'c', 'd']);
+    // 'b' is pending, which is kept and flagged rather than skipped.
+    expect(rows.map((r) => r.feedId)).toEqual(['a', 'b']);
+    expect(rows.map((r) => r.pending)).toEqual([false, true]);
+    expect(skipped.map((s) => s.feedId)).toEqual(['c', 'd']);
   });
 });
 

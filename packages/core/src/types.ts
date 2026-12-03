@@ -23,6 +23,12 @@ export interface Transaction {
   merchant?: string;
   source: EntrySource;
   /**
+   * Set when the provider reported this spend as pending rather than settled.
+   * It is real committed money so it counts as spending, but the amount can
+   * still change, so a screen showing it says so. Absent means settled.
+   */
+  pending?: boolean;
+  /**
    * Set when the user has changed this row by hand. A sync that upserts feed
    * rows must not overwrite a transaction carrying this, or it silently
    * reverts the user's own recategorisation.

@@ -24,11 +24,11 @@ describe('buildFeedSession', () => {
 
   it('reports what the feed sent that Coast cannot record', () => {
     const s = buildFeedSession(
-      [feed({ id: 'a', currency: 'EUR' }), feed({ id: 'b', status: 'pending' })],
+      [feed({ id: 'a', currency: 'EUR' }), feed({ id: 'b', amount_in_minor: 0 })],
       [],
     );
     expect(s.rows).toHaveLength(0);
-    expect(s.skipped.map((x) => x.reason)).toEqual(['foreign_currency', 'pending']);
+    expect(s.skipped.map((x) => x.reason)).toEqual(['foreign_currency', 'zero']);
   });
 
   it('flags spending already imported from a CSV under its raw card descriptor', () => {
@@ -72,5 +72,23 @@ describe('buildFeedSession', () => {
     const second = buildFeedSession([feed()], committed);
     expect(second.rows[0].duplicate).toBe(true);
     expect(commitRows(second.rows, feedRowId)).toEqual([]);
+  });
+});
+
+describe('pending rows', () => {
+  it('reach the review session flagged, so the screen can label them', () => {
+    const s = buildFeedSession([feed({ status: 'pending' })], []);
+    expect(s.rows).toHaveLength(1);
+    expect(s.rows[0].pending).toBe(true);
+  });
+
+  it('commit carrying the flag, so a later feature can tell them apart', () => {
+    const s = buildFeedSession([feed({ status: 'pending' })], []);
+    expect(commitRows(s.rows, feedRowId, 'feed')[0].pending).toBe(true);
+  });
+
+  it('leave the flag off a settled row entirely, rather than storing false', () => {
+    const s = buildFeedSession([feed()], []);
+    expect('pending' in commitRows(s.rows, feedRowId, 'feed')[0]).toBe(false);
   });
 });

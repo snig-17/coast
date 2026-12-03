@@ -12,6 +12,7 @@ export interface ImportRow extends ParsedTransaction {
   key: string;        // stable per-row id within this session
   include: boolean;
   duplicate: boolean; // matches a transaction already in the store
+  pending?: boolean;  // feed rows only: reported pending, not settled
 }
 
 export interface ImportSession {
@@ -80,12 +81,16 @@ export function commitRows(
 ): Transaction[] {
   return rows
     .filter((r) => r.include)
-    .map((r, i) => ({
-      id: makeId(r, i),
-      amount: r.amount,
-      categoryId: r.categoryId,
-      date: r.date,
-      merchant: r.merchant,
-      source,
-    }));
+    .map((r, i) => {
+      const t: Transaction = {
+        id: makeId(r, i),
+        amount: r.amount,
+        categoryId: r.categoryId,
+        date: r.date,
+        merchant: r.merchant,
+        source,
+      };
+      if (r.pending) t.pending = true;
+      return t;
+    });
 }
