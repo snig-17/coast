@@ -201,6 +201,11 @@ This is the part most likely to go wrong, so it is specified rather than left op
   local monotonic sequence that never leaves the device.
 - Conflict resolution is last-write-wins per row. Single user, multiple devices, low
   stakes — and stated here so a builder does not invent something cleverer.
+- **The reconcile must not blind-overwrite a row carrying `editedAt`.** Two paths lead to
+  local edits the queue does not know about: edits made while signed out (the queue is
+  inert with no account, and §13's push-up only fires into an *empty* account), and the
+  window before a first sign-in. Without this rule a user who signs out, edits for a week
+  and signs back in loses the week. `editedAt` is the marker; Plan 2 owns the behaviour.
 - **PowerSync is deliberately not in this build.** It is the known upgrade path if the
   cache proves insufficient; adding it now would mean a source-available licence and a
   second sync engine to reason about before we know we need it.
