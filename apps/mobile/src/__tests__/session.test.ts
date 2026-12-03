@@ -1,5 +1,5 @@
 import { SEED_STATE, Transaction } from '@coast/core';
-import { ANONYMOUS, shouldQueue } from '../store/session';
+import { ANONYMOUS, shouldQueue, hasOwnData } from '../store/session';
 import { coastStore } from '../store/store';
 
 const txn: Transaction = {
@@ -58,5 +58,29 @@ describe('anonymous mode', () => {
     coastStore.getState().addTransaction(txn);
     coastStore.getState().signedOut();
     expect(coastStore.getState().data.transactions).toHaveLength(1);
+  });
+});
+
+describe('hasOwnData', () => {
+  it('is false for the seed state a fresh install holds', () => {
+    expect(hasOwnData(SEED_STATE)).toBe(false);
+  });
+
+  it('is false although the seed carries demo payments, leaks and a statement', () => {
+    // This is why "the cache is not empty" is the wrong test: loadState returns
+    // SEED_STATE when storage is empty, and the seed is not empty. Checking any
+    // of these counts would push demo data up as a new account's real history.
+    expect(SEED_STATE.payments.length).toBeGreaterThan(0);
+    expect(SEED_STATE.leaks.length).toBeGreaterThan(0);
+    expect(SEED_STATE.statements.length).toBeGreaterThan(0);
+    expect(hasOwnData(SEED_STATE)).toBe(false);
+  });
+
+  it('is true once the user has completed onboarding', () => {
+    expect(hasOwnData({ ...SEED_STATE, onboardingComplete: true })).toBe(true);
+  });
+
+  it('is false for a state with transactions but no completed onboarding', () => {
+    expect(hasOwnData({ ...SEED_STATE, transactions: [txn] })).toBe(false);
   });
 });

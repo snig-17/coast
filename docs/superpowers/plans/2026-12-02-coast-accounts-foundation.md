@@ -37,7 +37,7 @@ Five things the spec implies that no task's own happy-path tests would catch. Ea
 1. **A hand-edited feed transaction being silently reverted by the next sync.** A user recategorises a `source: 'feed'` row; Plan 3's upsert on `external_id` overwrites it. Expected: the edit survives. Pinned in Task 4 by an `editedAt` marker the sync must respect.
 2. **A queued update for a row deleted locally before the queue drains.** Expected: the delete wins and the update never resurrects the row. Pinned in Task 3's `collapse` tests.
 3. **A corrupt or absent queue in storage.** `deserialize` already falls back for state; the queue needs the same or the app cannot start. Expected: an empty queue, not a throw. Pinned in Task 5.
-4. **Demo seed data pushed up as a new account's real history.** `SEED_STATE.onboardingComplete` is `false` and `loadState` returns the seed when storage is empty, so "cache is not empty" is true for every fresh install. Expected: nothing is pushed. Pinned in Task 7.
+4. **Demo seed data pushed up as a new account's real history.** `SEED_STATE.onboardingComplete` is `false` and `loadState` returns the seed when storage is empty, and the seed carries four demo payments, three leaks and a statement (though no transactions), so "cache is not empty" is true for every fresh install. Expected: nothing is pushed. Pinned in Task 7.
 5. **A queue that grows without bound across weeks offline.** Expected: collapsing keeps it proportional to rows touched, not to edits made. Pinned in Task 3.
 
 ---

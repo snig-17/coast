@@ -297,8 +297,10 @@ chance; a merge UI for one user is not worth building.
 **"The user's own" means `onboardingComplete === true`, not "the cache is non-empty".**
 `loadState` returns `SEED_STATE` when nothing is stored, the store initialises from it, and
 `deserialize` falls back to it on corrupt JSON — so someone who has never onboarded already
-holds a full `CoastState` of demo transactions, leaks and statements. Testing for a
-non-empty cache would seed fake spending into Postgres for every new account.
+holds a populated `CoastState`: four demo payments, three leaks and a statement. (Its
+`transactions` array is empty, so the demo data is the plan and the bills, not the
+spending.) Testing for a non-empty cache would seed that into Postgres for every new
+account.
 
 Because §12 lets a user run indefinitely without an account, this push-up is the **normal
 path for every new account**, not a one-off for one legacy device.
