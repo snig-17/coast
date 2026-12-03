@@ -150,6 +150,15 @@ describe('per-row writes', () => {
     expect(coastStore.getState().queue.map((m) => m.entity)).toEqual(['statement', 'leak']);
   });
 
+  it('hydrate restores pending writes when given them, for a restart', () => {
+    const pending = [{ seq: 7, entity: 'transaction' as const, op: 'upsert' as const, id: 't1' }];
+    coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE)), pending);
+    expect(coastStore.getState().queue).toEqual(pending);
+    coastStore.getState().addTransaction(txn);
+    const q = coastStore.getState().queue;
+    expect(q[q.length - 1].seq).toBe(8);
+  });
+
   it('hydrate clears the queue, because hydration is not a user edit', () => {
     coastStore.getState().addTransaction(txn);
     coastStore.getState().hydrate(JSON.parse(JSON.stringify(SEED_STATE)));

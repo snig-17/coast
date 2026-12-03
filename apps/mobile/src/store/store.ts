@@ -25,7 +25,8 @@ export interface CoastStore {
   data: CoastState;
   queue: Mutation[];
 
-  hydrate(next: CoastState): void;
+  /** Replace state, and restore pending writes when resuming after a restart. */
+  hydrate(next: CoastState, queue?: Mutation[]): void;
   reset(): void;
 
   addTransaction(t: Transaction): void;
@@ -85,7 +86,7 @@ export const coastStore = createStore<CoastStore>()((set, get) => {
 
     // Hydration is not a user edit, and a reset discards the data the queue
     // describes — neither leaves writes behind.
-    hydrate: (next) => set({ data: next, queue: [] }),
+    hydrate: (next, queue = []) => set({ data: next, queue }),
     reset: () => set({ data: freshSeed(), queue: [] }),
 
     addTransaction: (t) => {
